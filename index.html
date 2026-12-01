@@ -2,49 +2,148 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>TMS</title>
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
+<meta name="color-scheme" content="light dark">
+<!-- js/theme.js fills this from the --bg token and keeps it in sync with the theme. -->
+<meta name="theme-color" content="">
+<script>
+  // Set theme, density and sidebar state before first paint
+  // (js/theme.js, js/workspace.js and js/main.js keep them in sync afterwards).
+  (function () {
+    var root = document.documentElement;
+    try {
+      var saved = localStorage.getItem('rc-theme');
+      var dark = saved === 'dark' || (saved !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+      root.dataset.theme = dark ? 'dark' : 'light';
+      if (localStorage.getItem('tms-compact-mode') === '1') root.dataset.density = 'compact';
+      if (localStorage.getItem('tms-sidebar-collapsed')) root.dataset.sidebar = 'collapsed';
+    } catch (e) {
+      root.dataset.theme = 'light';
+    }
+  })();
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap">
+<link rel="stylesheet" href="css/tokens.css">
 <link rel="stylesheet" href="css/base.css">
-<link rel="stylesheet" href="css/components.css">
-<link rel="stylesheet" href="css/background.css">
 <link rel="stylesheet" href="css/layout.css">
+<link rel="stylesheet" href="css/components.css">
+<link rel="stylesheet" href="css/forms.css">
 <link rel="stylesheet" href="css/dashboard.css">
+<link rel="stylesheet" href="css/daily-cap-band.css">
+<link rel="stylesheet" href="css/pnl-chart.css">
 <link rel="stylesheet" href="css/accounts.css">
 <link rel="stylesheet" href="css/strategies.css">
 <link rel="stylesheet" href="css/journal.css">
-<link rel="stylesheet" href="css/sop-checklist.css">
-<link rel="stylesheet" href="css/daily-cap-band.css">
-<link rel="stylesheet" href="css/calendar.css">
-<link rel="stylesheet" href="css/pnl-chart.css">
-<link rel="stylesheet" href="css/sniper.css">
-<link rel="stylesheet" href="css/forms.css">
-<link rel="stylesheet" href="css/data-manager.css">
-<link rel="stylesheet" href="css/workspace.css">
 <link rel="stylesheet" href="css/performance.css">
+<link rel="stylesheet" href="css/calendar.css">
+<link rel="stylesheet" href="css/sniper.css">
+<link rel="stylesheet" href="css/calculator.css">
+<link rel="stylesheet" href="css/data-manager.css">
 </head>
 <body>
 
-<div class="space-bg" aria-hidden="true">
-  <canvas id="star-canvas"></canvas>
-  <div class="galaxy"></div>
-  <div class="nebula n1"></div>
-  <div class="nebula n2"></div>
-  <div class="planet p1"></div>
-  <div class="planet p2"></div>
-  <div class="planet p3"></div>
-</div>
-<div class="sun" aria-hidden="true"></div>
-
-<button class="mobile-menu-btn" id="mobile-menu-btn" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="app-sidebar">
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-</button>
-<div class="sidebar-backdrop" id="sidebar-backdrop" aria-hidden="true"></div>
+<a class="skip-link" id="skip-link" href="#main">Skip to main content</a>
 
 <div class="app-shell">
-  <main class="app-main">
-    <header id="workspace-bar" class="workspace-bar" aria-label="Workspace controls"></header>
-    <div id="connection-banner" class="connection-banner" role="alert" hidden></div>
+  <aside class="app-sidebar" id="app-sidebar" aria-label="Sidebar">
+    <div class="sidebar-head">
+      <span class="sidebar-brand">
+        <svg class="app-icon" width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="app-icon-gradient" x1="0" y1="0" x2="0" y2="1">
+              <stop class="app-icon-stop-1" offset="0"/>
+              <stop class="app-icon-stop-2" offset="1"/>
+            </linearGradient>
+          </defs>
+          <rect width="24" height="24" rx="6" fill="url(#app-icon-gradient)"/>
+          <path class="app-icon-glyph" d="M6 16l4-4.5 3.5 3L18 8.5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span class="sidebar-wordmark">TMS</span>
+      </span>
+      <button class="sidebar-icon-btn sidebar-collapse-btn" id="sidebar-collapse" type="button" aria-label="Collapse sidebar" aria-expanded="true" aria-controls="app-sidebar">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M9.5 4.5v15"/></svg>
+      </button>
+      <button class="sidebar-icon-btn sidebar-close-btn" id="sidebar-close" type="button" aria-label="Close menu">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+
+    <!-- Filled by js/workspace.js: active account select, balance, change since start. -->
+    <div class="account-switcher" id="account-switcher"></div>
+
+    <button class="sidebar-log" id="sidebar-add" type="button">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+      <span class="nav-label">Log trade</span>
+    </button>
+
+    <nav class="sidebar-nav" aria-label="Main">
+      <div class="nav-group">
+        <button class="nav-item" data-nav="dashboard" data-tabbed type="button">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="9" rx="1.75"/><rect x="13.5" y="3.5" width="7" height="5" rx="1.75"/><rect x="13.5" y="11.5" width="7" height="9" rx="1.75"/><rect x="3.5" y="15.5" width="7" height="5" rx="1.75"/></svg>
+          <span class="nav-label">Dashboard</span>
+        </button>
+        <button class="nav-item" data-nav="journal" data-tabbed type="button">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 3.5h10A2 2 0 0 1 18.5 5.5v13a2 2 0 0 1-2 2h-10a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2z"/><path d="M8.5 3.5v17M12 8h3.5M12 11.5h3.5"/></svg>
+          <span class="nav-label">Journal</span>
+        </button>
+        <button class="nav-item" data-nav="performance" type="button">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4v14a2 2 0 0 0 2 2h14"/><path d="M8 15l3.5-4 3 2.5L19 8"/></svg>
+          <span class="nav-label">Performance</span>
+        </button>
+        <button class="nav-item" data-nav="calendar" type="button">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>
+          <span class="nav-label">Calendar</span>
+        </button>
+      </div>
+
+      <div class="nav-group" role="group" aria-labelledby="nav-heading-portfolio">
+        <h2 class="nav-heading" id="nav-heading-portfolio">Portfolio</h2>
+        <button class="nav-item" data-nav="accounts" type="button">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="7" width="17" height="13" rx="2.5"/><path d="M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7M3.5 12.5h17"/></svg>
+          <span class="nav-label">Accounts</span>
+        </button>
+        <button class="nav-item" data-nav="strategies" type="button">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5l8.5 4.5-8.5 4.5L3.5 8z"/><path d="M3.5 12l8.5 4.5 8.5-4.5M3.5 16l8.5 4.5 8.5-4.5"/></svg>
+          <span class="nav-label">Strategies</span>
+        </button>
+      </div>
+
+      <div class="nav-group" role="group" aria-labelledby="nav-heading-tools" data-tabbed>
+        <h2 class="nav-heading" id="nav-heading-tools">Tools</h2>
+        <button class="nav-item" data-nav="sniper" data-tabbed type="button">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="1.5"/><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4"/></svg>
+          <span class="nav-label">Sniper entry</span>
+        </button>
+        <button class="nav-item" data-nav="calculator" data-tabbed type="button">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M8.5 7.5h7M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 16.5h.01M12 16.5h.01M15.5 16.5h.01"/></svg>
+          <span class="nav-label">Risk calculator</span>
+        </button>
+      </div>
+    </nav>
+
+    <div class="sidebar-foot">
+      <!-- Filled by js/workspace.js: save / connection state, storage mode, last backup. -->
+      <div class="status-line" id="status-line"></div>
+      <div class="sidebar-foot-row">
+        <button class="nav-item" id="sidebar-data" type="button">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="6" rx="7.5" ry="3"/><path d="M4.5 6v6c0 1.66 3.36 3 7.5 3s7.5-1.34 7.5-3V6"/><path d="M4.5 12v6c0 1.66 3.36 3 7.5 3s7.5-1.34 7.5-3v-6"/></svg>
+          <span class="nav-label">Data &amp; backups</span>
+        </button>
+        <button class="sidebar-icon-btn sidebar-settings-btn" id="sidebar-settings" type="button" popovertarget="settings-panel" aria-label="Settings">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7.5h9M18 7.5h2M4 16.5h2M11 16.5h9"/><circle cx="15.5" cy="7.5" r="2.5"/><circle cx="8.5" cy="16.5" r="2.5"/></svg>
+        </button>
+      </div>
+      <!-- Filled by js/workspace.js: Appearance and Density. A popover on desktop, inline in the More sheet. -->
+      <div class="settings-panel" id="settings-panel" popover aria-label="Settings"></div>
+    </div>
+  </aside>
+
+  <main class="app-main" id="main" tabindex="-1">
+    <div id="connection-banner" class="banner connection-banner" data-tone="danger" role="alert" hidden></div>
     <section data-page="dashboard"   class="app-page active"></section>
     <section data-page="accounts"    class="app-page"></section>
     <section data-page="strategies"  class="app-page"></section>
@@ -58,229 +157,202 @@
     <section data-page="calculator" class="app-page">
       <div class="page-head">
         <div>
-          <div class="page-eyebrow">Risk</div>
-          <h1 class="page-title">Calculator</h1>
-          <p class="page-sub" id="calc-page-sub">XAU/USD lot sizing — inherits the active account balance automatically.</p>
+          <h1 class="page-title">Risk calculator</h1>
+          <p class="page-sub" id="calc-page-sub">XAU/USD lot sizing from the active account balance</p>
         </div>
       </div>
 
-      <div class="wrap">
-        <!-- Metrics -->
-        <div class="metric-row">
-          <div class="metric">
-            <div class="metric-label">Balance</div>
-            <div class="metric-value c-gold" id="m-balance">$2,000</div>
-          </div>
-          <div class="metric">
-            <div class="metric-label" id="m-daily-label">Daily limit (5%)</div>
-            <div class="metric-value c-red" id="m-daily">$100</div>
-          </div>
-          <div class="metric">
-            <div class="metric-label" id="m-max-label">Max loss (10%)</div>
-            <div class="metric-value c-red" id="m-max">$200</div>
-          </div>
-          <div class="metric">
-            <div class="metric-label" id="m-target-label">Target (8%)</div>
-            <div class="metric-value c-green" id="m-target">$160</div>
+      <!-- The size container the two-column layout responds to. -->
+      <div class="calc">
+        <div class="calc-layout">
+          <!-- First in the source so phones show the result before the inputs. -->
+          <section class="card calc-result" aria-labelledby="calc-result-title">
+            <h2 class="sr-only" id="calc-result-title">Result</h2>
+            <div class="stat calc-hero" id="lot-card" data-state="ok">
+              <span class="stat-label">Lot size</span>
+              <span class="stat-value calc-hero-value num" id="r-lot">0.10</span>
+              <span class="stat-sub calc-hero-sub">
+                <svg class="calc-hero-warn" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 4 2.8 19.5h18.4z"/><path d="M12 10v4.5"/><circle fill="currentColor" cx="12" cy="16.9" r="0.5"/></svg>
+                <span class="num" id="r-lot-sub">max — lot</span>
+              </span>
+            </div>
+
+            <dl class="calc-rows-result">
+              <div class="calc-row">
+                <dt class="calc-row-main">
+                  <span>$ at risk</span>
+                  <span class="calc-row-sub num" id="r-risk-sub">1.00% of balance</span>
+                </dt>
+                <dd class="calc-row-value num" id="r-risk">$20.00</dd>
+              </div>
+              <div class="calc-row">
+                <dt class="calc-row-main">
+                  <span>Take profit</span>
+                  <span class="calc-row-sub num" id="r-tp-sub">at 1:2 R:R</span>
+                </dt>
+                <dd class="calc-row-value num" id="r-tp">40 pips</dd>
+              </div>
+              <div class="calc-row">
+                <dt class="calc-row-main">
+                  <span>Potential profit</span>
+                  <span class="calc-row-sub num" id="r-profit-sub">2× risk</span>
+                </dt>
+                <dd class="calc-row-value num" id="r-profit">$40.00</dd>
+              </div>
+            </dl>
+
+            <div class="calc-limits">
+              <div class="calc-limits-head">
+                <h3 class="card-title">Account limits</h3>
+                <span class="calc-limits-basis num"><span id="m-balance">$2,000</span> balance</span>
+              </div>
+              <dl>
+                <div class="calc-row">
+                  <dt class="calc-row-main">
+                    <span id="m-daily-label">Daily limit (5%)</span>
+                  </dt>
+                  <dd class="calc-row-value num" id="m-daily">$100</dd>
+                  <dd class="calc-row-meter" id="m-daily-usage" hidden>
+                    <div class="meter" id="m-daily-meter" role="meter" aria-label="Personal daily cap used today" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                      <div class="meter-fill" id="m-daily-fill"></div>
+                    </div>
+                    <div class="meter-caption">
+                      <span id="m-daily-used">today: 0% used</span>
+                      <span id="m-daily-basis"></span>
+                    </div>
+                  </dd>
+                </div>
+                <div class="calc-row">
+                  <dt class="calc-row-main">
+                    <span id="m-max-label">Max loss (10%)</span>
+                  </dt>
+                  <dd class="calc-row-value num" id="m-max">$200</dd>
+                </div>
+                <div class="calc-row">
+                  <dt class="calc-row-main">
+                    <span id="m-target-label">Target (8%)</span>
+                  </dt>
+                  <dd class="calc-row-value num" id="m-target">$160</dd>
+                </div>
+              </dl>
+            </div>
+          </section>
+
+          <div class="calc-inputs">
+            <section class="card" aria-labelledby="calc-account-title">
+              <div class="card-head">
+                <h2 class="card-title" id="calc-account-title">Account</h2>
+              </div>
+              <div class="calc-fields">
+                <div class="field">
+                  <label class="field-label" for="balance-input">Balance</label>
+                  <div class="input-group">
+                    <span class="input-affix">$</span>
+                    <input class="input num calc-number" type="number" inputmode="decimal" id="balance-input" min="100" max="10000000" step="100" value="2000">
+                  </div>
+                </div>
+                <div class="field">
+                  <label class="field-label" for="daily-input">Daily loss limit</label>
+                  <div class="input-group">
+                    <input class="input num calc-number" type="number" inputmode="decimal" id="daily-input" min="0.1" max="100" step="0.1" value="5">
+                    <span class="input-affix">%</span>
+                  </div>
+                </div>
+                <div class="field">
+                  <label class="field-label" for="maxloss-input">Max overall loss</label>
+                  <div class="input-group">
+                    <input class="input num calc-number" type="number" inputmode="decimal" id="maxloss-input" min="0.1" max="100" step="0.1" value="10">
+                    <span class="input-affix">%</span>
+                  </div>
+                </div>
+                <div class="field">
+                  <label class="field-label" for="target-input">Profit target</label>
+                  <div class="input-group">
+                    <input class="input num calc-number" type="number" inputmode="decimal" id="target-input" min="0.1" max="1000" step="0.1" value="8">
+                    <span class="input-affix">%</span>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <section class="card" aria-labelledby="calc-trade-title">
+              <div class="card-head">
+                <h2 class="card-title" id="calc-trade-title">Trade</h2>
+              </div>
+              <div class="calc-controls">
+                <div class="field">
+                  <div class="calc-control-head">
+                    <label class="field-label" for="risk-pct">Risk per trade</label>
+                    <span class="calc-control-value num" id="risk-pct-val">1.00%</span>
+                  </div>
+                  <input class="slider" type="range" id="risk-pct" min="0.25" max="3" step="0.25" value="1">
+                </div>
+                <div class="field">
+                  <div class="calc-control-head">
+                    <label class="field-label" for="sl-pips">Stop loss</label>
+                    <span class="calc-control-value num" id="sl-pips-val">20 pips</span>
+                  </div>
+                  <input class="slider" type="range" id="sl-pips" min="5" max="150" step="5" value="20">
+                </div>
+                <div class="field">
+                  <span class="field-label" id="calc-rr-label">R:R ratio</span>
+                  <div class="segmented segmented-block" id="rr-group" role="group" aria-labelledby="calc-rr-label" aria-describedby="rr-caption">
+                    <button class="rr-btn num" type="button" data-rr="2" data-caption="SOP minimum" title="SOP minimum" aria-pressed="true">1:2</button>
+                    <button class="rr-btn num" type="button" data-rr="3" data-caption="Preferred" title="Preferred" aria-pressed="false">1:3</button>
+                    <button class="rr-btn num" type="button" data-rr="4" data-caption="Grade A" title="Grade A" aria-pressed="false">1:4</button>
+                    <button class="rr-btn num" type="button" data-rr="5" data-caption="Extended" title="Extended" aria-pressed="false">1:5</button>
+                  </div>
+                  <span class="field-hint" id="rr-caption">SOP minimum</span>
+                </div>
+                <div class="field">
+                  <span class="field-label" id="calc-trades-label">Trades per day</span>
+                  <div class="segmented segmented-block" role="group" aria-labelledby="calc-trades-label">
+                    <button type="button" id="tb1" aria-pressed="true">1 trade</button>
+                    <button type="button" id="tb2" aria-pressed="false">2 trades</button>
+                    <button type="button" id="tb3" aria-pressed="false">3 trades</button>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <p class="calc-note">XAU/USD · 10 pips = $1 per 0.01 lot · Lot = risk $ ÷ (SL pips × $10)</p>
           </div>
         </div>
-
-        <div class="card">
-          <div class="card-label">Account</div>
-          <div class="account-inputs">
-            <div class="input-field">
-              <label>Balance</label>
-              <div class="input-wrap balance-field">
-                <span class="sym">$</span>
-                <input type="number" id="balance-input" min="100" max="10000000" step="100" value="2000">
-              </div>
-            </div>
-            <div class="input-field">
-              <label>Daily loss limit</label>
-              <div class="input-wrap pct-field">
-                <span class="sym">%</span>
-                <input type="number" id="daily-input" min="0.1" max="100" step="0.1" value="5">
-              </div>
-            </div>
-            <div class="input-field">
-              <label>Max overall loss</label>
-              <div class="input-wrap pct-field">
-                <span class="sym">%</span>
-                <input type="number" id="maxloss-input" min="0.1" max="100" step="0.1" value="10">
-              </div>
-            </div>
-            <div class="input-field">
-              <label>Profit target</label>
-              <div class="input-wrap pct-field">
-                <span class="sym">%</span>
-                <input type="number" id="target-input" min="0.1" max="1000" step="0.1" value="8">
-              </div>
-            </div>
-          </div>
-
-          <hr class="section-sep">
-          <div class="card-label">Trade</div>
-
-          <div class="slider-row">
-            <label>Risk per trade</label>
-            <input type="range" id="risk-pct" min="0.25" max="3" step="0.25" value="1">
-            <span class="slider-val" id="risk-pct-val">1.00%</span>
-          </div>
-          <div class="slider-row">
-            <label>Stop loss</label>
-            <input type="range" id="sl-pips" min="5" max="150" step="5" value="20">
-            <span class="slider-val" id="sl-pips-val">20 pips</span>
-          </div>
-          <div class="slider-row">
-            <label>R:R ratio</label>
-            <div class="rr-group" id="rr-group">
-              <button class="rr-btn active" data-rr="2" type="button">
-                <span class="rr-ratio">1:2</span>
-                <span class="rr-tag">SOP min</span>
-              </button>
-              <button class="rr-btn" data-rr="3" type="button">
-                <span class="rr-ratio">1:3</span>
-                <span class="rr-tag">Preferred</span>
-              </button>
-              <button class="rr-btn" data-rr="4" type="button">
-                <span class="rr-ratio">1:4</span>
-                <span class="rr-tag">Grade A</span>
-              </button>
-              <button class="rr-btn" data-rr="5" type="button">
-                <span class="rr-ratio">1:5</span>
-                <span class="rr-tag">Extended</span>
-              </button>
-            </div>
-          </div>
-          <div class="slider-row">
-            <label>Trades per day</label>
-            <div style="display:flex;gap:6px;flex:1;">
-              <button class="trade-btn active" id="tb1" type="button">1 trade</button>
-              <button class="trade-btn" id="tb2" type="button">2 trades</button>
-              <button class="trade-btn" id="tb3" type="button">3 trades</button>
-            </div>
-            <span class="slider-val" id="trades-val" style="visibility:hidden">1</span>
-          </div>
-        </div>
-
-        <div class="result-grid">
-          <div class="result-card lot-card" id="lot-card">
-            <div class="result-label">Lot size</div>
-            <div class="result-value c-gold" id="r-lot">0.10</div>
-            <div class="result-sub" id="r-lot-sub">max — lot</div>
-          </div>
-          <div class="result-card">
-            <div class="result-label">$ at risk</div>
-            <div class="result-value c-red" id="r-risk">$20.00</div>
-            <div class="result-sub" id="r-risk-sub">1.00% of balance</div>
-          </div>
-          <div class="result-card">
-            <div class="result-label">Take profit</div>
-            <div class="result-value c-green" id="r-tp">40 pips</div>
-            <div class="result-sub" id="r-tp-sub">at 1:2 R:R</div>
-          </div>
-          <div class="result-card">
-            <div class="result-label">Potential profit</div>
-            <div class="result-value c-green" id="r-profit">$40.00</div>
-            <div class="result-sub" id="r-profit-sub">2× risk</div>
-          </div>
-        </div>
-
-        <footer>XAU/USD &nbsp;·&nbsp; 10 pips = $1 per 0.01 lot &nbsp;·&nbsp; Lot = Risk$ ÷ (SL pips × $10)</footer>
       </div>
     </section>
   </main>
-
-  <aside class="app-sidebar" id="app-sidebar">
-    <div class="sidebar-brand">
-      <div class="gold-dot"></div>
-      <div>
-        <h1>Trading OS</h1>
-        <div class="brand-sub">Management System</div>
-      </div>
-      <button class="sidebar-collapse-btn" id="sidebar-collapse" type="button" title="Collapse sidebar" aria-label="Toggle sidebar">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 19l-7-7 7-7"/><path d="M18 19l-7-7 7-7" opacity="0.4"/></svg>
-      </button>
-      <button class="sidebar-close-btn" id="sidebar-close" type="button" aria-label="Close menu">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
-      </button>
-    </div>
-
-    <div class="sidebar-account" id="sidebar-account">
-      <div class="sa-label">Active account</div>
-      <div class="sa-name" id="sa-name">—</div>
-      <div class="sa-bal" id="sa-bal">—</div>
-      <div class="sa-delta" id="sa-delta">—</div>
-    </div>
-
-    <nav class="sidebar-nav">
-      <div class="nav-section-label">Workspace</div>
-      <button class="nav-item" data-nav="dashboard" type="button">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M3 13h8V3H3zM13 21h8V11h-8zM3 21h8v-6H3zM13 3v6h8V3z"/></svg>
-        Dashboard
-      </button>
-      <button class="nav-item" data-nav="accounts" type="button">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M20 7h-3V5a3 3 0 0 0-3-3h-4a3 3 0 0 0-3 3v2H4a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1zM9 5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2H9z"/></svg>
-        Accounts
-      </button>
-      <button class="nav-item" data-nav="strategies" type="button">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2 4 7v6c0 4.4 3 8 8 9 5-1 8-4.6 8-9V7zm0 10h6c-.5 3.1-2.7 5.5-6 6.4z"/></svg>
-        Strategies
-      </button>
-      <button class="nav-item" data-nav="journal" type="button">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M4 4h4v4H4zm6 0h10v4H10zM4 10h4v4H4zm6 0h10v4H10zM4 16h4v4H4zm6 0h10v4H10z"/></svg>
-        Journal
-      </button>
-      <button class="nav-item" data-nav="performance" type="button">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 3v17h17M8 15v-4m5 4V6m5 9v-7"/></svg>
-        Performance
-      </button>
-      <button class="nav-item" data-nav="calendar" type="button">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
-        Calendar
-      </button>
-      <button class="nav-item" data-nav="sniper" type="button">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></svg>
-        Sniper Entry
-      </button>
-      <div class="nav-section-label">Tools</div>
-      <button class="nav-item" data-nav="calculator" type="button">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm0 4v3h10V6zm0 5v2h3v-2zm5 0v2h3v-2zm-5 4v2h3v-2zm5 0v2h3v-2z"/></svg>
-        Risk Calculator
-      </button>
-    </nav>
-
-    <button class="sidebar-add" id="sidebar-add" type="button">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
-      <span id="sidebar-add-label">Add New</span>
-    </button>
-
-    <button id="sidebar-data" class="nav-item" title="Data Management">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-        <ellipse cx="12" cy="5" rx="9" ry="3"/>
-        <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/>
-        <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/>
-      </svg>
-      <span>Data</span>
-    </button>
-
-    <div class="sidebar-footer">
-      <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Toggle theme">
-        <svg id="theme-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
-        </svg>
-        <span id="theme-label">Light</span>
-      </button>
-    </div>
-  </aside>
 </div>
 
-<style>
-  .app-page { display: none; }
-  .app-page.active { display: block; }
-  [data-page="calculator"] .wrap { max-width: 720px; margin: 0 auto; padding: 0; }
-  [data-page="calculator"] footer { margin-top: 24px; }
-</style>
+<!-- Compact shell (860px and narrower): the scrim behind the More sheet, the tab bar and the Log-trade button. -->
+<div class="sidebar-backdrop" id="sidebar-backdrop" aria-hidden="true"></div>
+
+<div class="tabbar-dock" id="tabbar-dock">
+  <nav class="tabbar" aria-label="Tabs">
+    <button class="tab" data-nav="dashboard" type="button">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10.5l8-6.5 8 6.5V18.5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M9.5 20.5v-6h5v6"/></svg>
+      <span class="tab-label">Home</span>
+    </button>
+    <button class="tab" data-nav="journal" type="button">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 3.5h10A2 2 0 0 1 18.5 5.5v13a2 2 0 0 1-2 2h-10a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2z"/><path d="M8.5 3.5v17M12 8h3.5M12 11.5h3.5"/></svg>
+      <span class="tab-label">Journal</span>
+    </button>
+    <button class="tab" data-nav="sniper" type="button">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6.5l1.5 1.5L8 5M4 12.5l1.5 1.5L8 11M4 18.5l1.5 1.5L8 17M11.5 6.5H20M11.5 12.5H20M11.5 18.5H20"/></svg>
+      <span class="tab-label">Sniper</span>
+    </button>
+    <button class="tab" data-nav="calculator" type="button">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M8.5 7.5h7M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 16.5h.01M12 16.5h.01M15.5 16.5h.01"/></svg>
+      <span class="tab-label">Calculator</span>
+    </button>
+    <button class="tab" id="tabbar-more" type="button" aria-expanded="false" aria-controls="app-sidebar">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M8 12h.01M12 12h.01M16 12h.01"/></svg>
+      <span class="tab-label">More</span>
+    </button>
+  </nav>
+  <button class="tabbar-add" id="tabbar-add" type="button" aria-label="Log trade">
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+  </button>
+</div>
 
 <script type="module" src="js/main.js"></script>
 </body>

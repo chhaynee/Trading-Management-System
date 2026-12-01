@@ -21,7 +21,7 @@ Built with plain HTML/CSS/JavaScript and an optional tiny local server, packaged
 - **Review trades quickly** — searchable Table/Gallery views, account and date filters, sorting, and clear filtered counts
 - **Compare recorded performance** — the Performance workspace groups outcomes by instrument, strategy, direction, or entry weekday, with account/period filters, cash coverage, average results, and transparent formulas
 - **Safer daily workflows** — visible storage/save status, browser-local trade drafts, account aliases, and complete backups with import previews
-- **Adjust your workspace** — Focus removes background effects; Compact changes density without shrinking phone touch targets
+- **Looks native on every device** — an Apple-style interface with a sidebar on desktop and a tab bar on phones. It follows your system's light or dark appearance (or pick one in settings), with an optional compact density on desktop
 
 ---
 
@@ -31,15 +31,17 @@ Built with plain HTML/CSS/JavaScript and an optional tiny local server, packaged
 |------|-------------|------|------|
 | **Docker (recommended)** | Install Docker, run `make up-prod` | Same steps on Windows, macOS and Linux. No Node.js or C++ build tools. Restarts itself after a reboot. One-command backups. | Docker needs a few GB of disk |
 | **Node.js directly** | Install Node.js, run `npm start` | No Docker needed | You need Node.js plus C++ build tools for the database library |
-| **Browser-only** | Open the static site (no install) — e.g. host it on GitHub Pages | Zero install | Data lives **inside your browser**. Wipe the browser, lose the data. Use **Data & backups → Download complete backup** often. |
+| **Browser-only** | Open the static site (no install) — e.g. host it on GitHub Pages | Zero install | Data lives **inside your browser**. Wipe the browser, lose the data. Use **Data & backups → Download backup** often. |
 
 The same UI works in every mode. A previously connected server becoming unavailable shows a warning instead of silently opening a different browser database. **Open browser copy** is an explicit choice: that copy is separate, not automatically synchronized.
 
 ### Daily workspace controls
 
-The shared header shows the active account, storage location, save state, and last in-app backup time. The selected account is the default for new trade entries; each page's filters independently control which records are displayed. Account aliases are optional and never replace the original name or account number.
+The sidebar shows the active account with its balance, and a status line with the save state, storage location and last in-app backup time. The selected account is the default for new trade entries; each page's filters independently control which records are displayed. Account aliases are optional and never replace the original name or account number.
 
-On phones, **View options** and **Filters & sorting** expand when needed. Backup and import actions are available only through **Data** in the navigation. Journal tables become stacked trade cards. Trade forms keep their save buttons visible in portrait and landscape, and optional screenshots/notes are collapsible. Unsaved journal drafts stay in the same browser until a successful save; they are not yet part of the saved database or its backup.
+**Log trade** in the sidebar opens the trade form from any page. The settings button at the bottom of the sidebar switches the appearance (Auto, Light, Dark) and the density (Comfortable, Compact).
+
+On phones, a tab bar gives one-tap access to Home, Journal, Sniper and Calculator, and a round **+** button logs a trade. **More** opens everything else, including **Data & backups**. Journal filters sit behind a **Filters** button and tables become stacked trade rows. Trade forms open as a sheet that keeps its save button visible, and optional screenshots/notes are collapsible. Unsaved journal drafts stay in the same browser until a successful save; they are not yet part of the saved database or its backup.
 
 ---
 
@@ -174,7 +176,7 @@ There are two separate stacks, and they can run at the same time:
 
 ### Backing up
 
-- **Every mode, from the app:** **Data & backups → Download complete backup** creates a version 2 JSON file containing all five data stores and every stored screenshot, including unused images. This portable file can move between Docker, Node.js, and browser storage.
+- **Every mode, from the app:** **Data & backups → Download backup** creates a version 2 JSON file containing all five data stores and every stored screenshot, including unused images. This portable file can move between Docker, Node.js, and browser storage.
 - **Import from the app:** select that JSON file and review the counts before confirming. **Merge** is the default: it adds new records and blocks differing records with the same ID. **Replace** explicitly replaces database records. Both modes first retain a recovery snapshot and never overwrite an existing screenshot with different content. A stale preview must be refreshed before importing.
 - **Recovery snapshots:** server snapshots are beside the database in `tms.db.backups/before-import-*` and contain `tms.db` plus `uploads/`. Browser snapshots are in a separate IndexedDB database, `tms-recovery-backups`; clearing browser storage can remove them too, so keep downloaded backups off-device.
 - **Docker:** `make backup-prod` → `backups/tms-prod-<date>-<time>.tar.gz`. Safe to run while the app is in use. Copy the `backups/` folder somewhere safe (Dropbox, USB stick, external drive).
@@ -269,15 +271,15 @@ One-off overrides work too: `make up-prod TMS_PORT=8080`.
 
 | Page | What it's for |
 |------|---------------|
-| **Dashboard** | KPIs, cumulative P&L chart, account strip, doctrine quick links |
-| **Accounts** | Clear Active, Paused, Passed, Funded, and Blown indicators with status counts. Search accounts and combine type, company, phase, and strategy filters; sort by date, name, balance, or P&L. Click an account to drill down; use Edit → Account status to record an outcome. Selected marks the workspace default for new entries. |
+| **Dashboard** | Today's risk against your daily caps for the active account (used vs cap), performance figures (account + period filters), cumulative P&L chart, recent trades, strategy win rates, accounts, mini calendar, reference links |
+| **Accounts** | Filter by status (Active, Paused, Passed, Funded, Blown) with counts. Search accounts and combine type, company, phase, and strategy filters; sort by date, name, balance, or P&L. Each card shows the balance and how much of the max loss and profit target is used. Click an account to drill down; use Edit → Account status to record an outcome. **Active** marks the default account for new entries. |
 | **Strategies** | Define your setups (entry methods, timeframes, instruments, R:R). Click a strategy to see its win rate, recent trades, and which accounts use it. |
-| **Journal** | Gallery of every trade with screenshots. Click any thumbnail for the full detail modal + zoomable lightbox. |
+| **Journal** | Table or gallery of every trade with screenshots. Click a trade for its detail sheet and a zoomable lightbox. |
 | **Calendar** | Day-by-day overview of trades |
 | **Performance** | Compare recorded results by instrument, strategy, direction, or entry weekday. Every metric shares the account and period filters. Missing amounts are excluded from cash metrics; sample counts and coverage remain visible. Multi-strategy groups overlap, while the overall summary counts each trade once. |
 | **Sniper Entry** | The Orderflow Sniper Adaptive Flow — a 5-phase pre-trade checklist that grades your setup and tells you what size to take |
 | **Risk Calculator** | Quick position-size / lot calculator |
-| **Data** | Export / import / backup your data, switch storage modes |
+| **Data & backups** (sidebar, or More on phones) | Download a complete backup, or import one with a preview (Merge or Replace). In a browser copy, **Reconnect to saved workspace** returns to the server. |
 
 ---
 
@@ -341,7 +343,7 @@ Start the app (`make up-prod`) and open **http://localhost:3000**, not the file 
 
 - **Docker:** `make destroy-prod` (asks first and takes a backup), then `make up-prod`. For the development stack: `make destroy`.
 - **Node.js mode:** stop the server, delete `tms.db` and `uploads/bt-*.png`, restart. (Back up first if unsure.)
-- **Browser-only mode:** open the app → **Data** page → **Wipe local data**.
+- **Browser-only mode:** download a backup first (**Data** → **Download backup**), then clear this site's data in your browser settings. That removes the `tms-data` database, the recovery snapshots in `tms-recovery-backups`, and any unsaved drafts. There is no in-app wipe button.
 
 </details>
 
@@ -364,7 +366,8 @@ Start the app (`make up-prod`) and open **http://localhost:3000**, not the file 
 Pull requests welcome! This is a personal trading tool I'm sharing in case it's useful to others.
 
 - **Read [CONTRIBUTING.md](CONTRIBUTING.md)** for the practical workflow: dev setup, branch/commit conventions, the "things that look easy but will break stuff" list, and the PR process.
-- **Read [ARCHITECTURE.md](ARCHITECTURE.md)** to understand how the codebase is put together (storage flow, routing, screenshot invariants, schema). It's the recommended first read before touching code.
+- **Read [ARCHITECTURE.md](ARCHITECTURE.md)** to understand how the codebase is put together (storage flow, routing, screenshot invariants, schema, end-to-end flows, known gaps). It's the recommended first read before touching code.
+- **Using an AI coding agent?** Point it at [AGENTS.md](AGENTS.md) (Claude Code loads it automatically through `CLAUDE.md`). It holds the commands, the hard rules, and the protocol for keeping these docs current.
 
 Please keep the spirit of the project: **no build step, no framework lock-in, no telemetry, data stays local.**
 

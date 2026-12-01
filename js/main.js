@@ -5,21 +5,19 @@
 import { loadState, state, saveState }  from './state.js';
 import { render, restoreControls,
          setTrades, setRR }              from './ui.js';
-import { initTheme, toggleTheme }        from './theme.js';
-import { initBackground }                from './background.js';
+import { initTheme }                     from './theme.js';
 
-import { loadAll, data, subscribe,
-         setActiveAccount }              from './store.js';
+import { loadAll, data, subscribe }      from './store.js';
 import { register, initRouter, current, go } from './router.js';
 import { renderDashboardPage }           from './dashboard.js';
-import { renderAccountsPage, renderAccountDetail, openAccountForm } from './accounts.js';
-import { renderStrategiesPage, renderStrategyDetail, openStrategyForm } from './strategies.js';
+import { renderAccountsPage, renderAccountDetail } from './accounts.js';
+import { renderStrategiesPage, renderStrategyDetail } from './strategies.js';
 import { renderJournalPage, openJournalForm } from './journal.js';
 import { renderCalendarPage } from './calendar.js';
 import { renderPerformancePage } from './performance.js';
 import { renderDoctrineChecklistPage } from './doctrine.js';
 import { renderSniperPage } from './sniper.js';
-import { el, fmtMoney, fmtPct, ACCOUNT_TYPES, initials, accountLabel } from './utils.js';
+import { fmtMoney } from './utils.js';
 import { init as initDb, getMode } from './db.js';
 import { openDataManager } from './data-manager.js';
 import { initWorkspace, showConnectionError } from './workspace.js';
@@ -27,7 +25,6 @@ import { initWorkspace, showConnectionError } from './workspace.js';
 // Expose inline handlers (calculator uses onclick in JSX-free HTML)
 window.setTrades   = setTrades;
 window.setRR       = setRR;
-window.toggleTheme = toggleTheme;
 
 // ── Register routes ─────────────────────────────────────
 register('dashboard',   renderDashboardPage);
@@ -45,85 +42,58 @@ register('calculator',  () => { syncCalcWithActiveAccount(); renderCalcMeta(); }
 
 function renderCalcMeta() {
   const sub = document.getElementById('calc-page-sub');
+  if (!sub) return;
   const active = data.accounts.find(a => a.id === data.activeAccountId);
-  if (active) sub.textContent = `Synced with ${active.name} — ${fmtMoney(active.capital || 0, { dp: 0 })}.`;
-  else        sub.textContent = 'XAU/USD lot sizing — add an account to auto-sync balance.';
+  if (active) sub.textContent = `Synced with ${active.name}: ${fmtMoney(active.capital || 0, { dp: 0 })}`;
+  else        sub.textContent = 'XAU/USD lot sizing. Add an account to sync its balance.';
 }
 
-// ── Sidebar rendering ───────────────────────────────────
-function renderSidebar() {
-  const active = data.accounts.find(a => a.id === data.activeAccountId);
-  const nameEl  = document.getElementById('sa-name');
-  const balEl   = document.getElementById('sa-bal');
-  const deltaEl = document.getElementById('sa-delta');
-  if (!active) {
-    nameEl.textContent = 'No account selected';
-    balEl.textContent  = fmtMoney(0, { dp: 0 });
-    deltaEl.textContent = '—';
-    deltaEl.className = 'sa-delta';
-    return;
-  }
-  const type = ACCOUNT_TYPES[active.type] || ACCOUNT_TYPES['own-funds'];
-  nameEl.textContent = accountLabel(active);
-  nameEl.style.color = type.fg;
-  balEl.textContent = fmtMoney(active.capital || 0, { dp: 0 });
-  const pnl = (active.capital || 0) - (active.startingCapital || 0);
-  const pnlPct = active.startingCapital ? (pnl / active.startingCapital) * 100 : 0;
-  deltaEl.textContent = `${pnl >= 0 ? '+' : ''}${fmtMoney(pnl, { dp: 0 })} · ${fmtPct(pnlPct, 2)}`;
-  deltaEl.className = 'sa-delta ' + (pnl >= 0 ? 'pos' : 'neg');
+// ── Shell: sidebar, tab bar and the More sheet ──────────
+const COLLAPSED_KEY = 'tms-sidebar-collapsed';
+const compactShell = window.matchMedia('(max-width: 860px)');   // tab bar replaces the sidebar
+const TAB_ROUTES = new Set(['dashboard', 'journal', 'sniper', 'calculator']);
+
+// Collapsed, the sidebar is an icon rail: every control needs a tooltip and a name.
+function applySidebarCollapsed(collapsed) {
+  if (collapsed) document.documentElement.dataset.sidebar = 'collapsed';
+  else delete document.documentElement.dataset.sidebar;
+  const toggle = document.getElementById('sidebar-collapse');
+  toggle.setAttribute('aria-expanded', String(!collapsed));
+  toggle.setAttribute('aria-label', collapsed ? 'Expand sidebar' : 'Collapse sidebar');
+  toggle.title = collapsed ? 'Expand sidebar' : 'Collapse sidebar';
+  document.querySelectorAll('#app-sidebar .nav-item, #sidebar-add').forEach(button => {
+    const label = button.querySelector('.nav-label')?.textContent.trim();
+    if (collapsed && label) { button.title = label; button.setAttribute('aria-label', label); }
+    else { button.removeAttribute('title'); button.removeAttribute('aria-label'); }
+  });
 }
 
-// Sidebar add button adapts to current page
-function updateAddButton() {
+// Routes without a tab of their own live in the More sheet, so they light up "More".
+function syncTabBar() {
   const route = current() || { name: 'dashboard' };
-  const label = document.getElementById('sidebar-add-label');
-  const map = {
-    dashboard: 'Log trade',
-    performance: 'Log trade',
-    accounts:  'Add Account',
-    strategies:'Add Strategy',
-    journal:   'Add Journal',
-    plans:     'New Plan',
-    calendar:  'Add Journal',
-    calculator: 'Add Account',
-  };
-  label.textContent = map[route.name] || 'Add New';
+  document.getElementById('tabbar-more').classList.toggle('active', !TAB_ROUTES.has(route.name));
 }
 
+// On the compact shell the sidebar is the "More" bottom sheet.
 function closeMobileSidebar() {
   const sidebar = document.getElementById('app-sidebar');
   const returnFocus = sidebar?.contains(document.activeElement);
   sidebar?.classList.remove('open');
-  document.getElementById('sidebar-backdrop')?.classList.remove('open');
-  document.getElementById('mobile-menu-btn')?.setAttribute('aria-expanded', 'false');
   syncMobileSidebar();
-  if (returnFocus && matchMedia('(max-width: 860px)').matches) document.getElementById('mobile-menu-btn')?.focus();
+  if (returnFocus && compactShell.matches) document.getElementById('tabbar-more')?.focus();
 }
 
 function syncMobileSidebar() {
   const sidebar = document.getElementById('app-sidebar');
-  const mobile = matchMedia('(max-width: 860px)').matches;
+  const mobile = compactShell.matches;
   const open = mobile && sidebar.classList.contains('open');
   sidebar.inert = mobile && !open;
   if (mobile && !open) sidebar.setAttribute('aria-hidden', 'true');
   else sidebar.removeAttribute('aria-hidden');
   document.querySelector('.app-main').inert = open;
-  document.getElementById('mobile-menu-btn').setAttribute('aria-expanded', String(open));
+  document.getElementById('tabbar-dock').inert = open;
+  document.getElementById('tabbar-more').setAttribute('aria-expanded', String(open));
   document.getElementById('sidebar-backdrop').classList.toggle('open', open);
-}
-
-function onAddClick() {
-  const route = current() || { name: 'dashboard' };
-  switch (route.name) {
-    case 'accounts':    openAccountForm();   break;
-    case 'strategies':  openStrategyForm();  break;
-    case 'journal':
-    case 'dashboard':
-    case 'performance': openJournalForm();   break;
-    case 'calendar':    openJournalForm();   break;
-    case 'calculator':
-    default:            openAccountForm();   break;
-  }
 }
 
 // ── Calculator input wiring ────────────────────────────
@@ -166,56 +136,58 @@ function syncCalcWithActiveAccount() {
 
 // ── Boot ────────────────────────────────────────────────
 async function boot() {
+  initTheme();
   initWorkspace();
   loadState();
-  initTheme();
-  initBackground();
-
-  // Restore sidebar collapse state
-  if (localStorage.getItem('tms-sidebar-collapsed')) {
-    document.body.classList.add('sidebar-collapsed');
-  }
 
   restoreControls();
   bindInputs();
   render();
 
-  // Wire the sidebar/nav/theme buttons
-  document.querySelectorAll('.nav-item[data-nav]').forEach(btn =>
+  // Navigation: sidebar rows and tab bar tabs share [data-nav].
+  document.querySelectorAll('[data-nav]').forEach(btn =>
     btn.addEventListener('click', () => { go(btn.dataset.nav); closeMobileSidebar(); })
   );
-  document.getElementById('sidebar-add').addEventListener('click', () => { onAddClick(); closeMobileSidebar(); });
-  document.getElementById('sidebar-data')?.addEventListener('click', () => { openDataManager(); closeMobileSidebar(); });
-  document.getElementById('theme-toggle').addEventListener('click', toggleTheme);
-  document.getElementById('sidebar-account').addEventListener('click', () => { go('accounts'); closeMobileSidebar(); });
+  // "Log trade" is the one global way to log a trade; it never depends on the route.
+  document.getElementById('sidebar-add').addEventListener('click', () => { openJournalForm(); closeMobileSidebar(); });
+  document.getElementById('tabbar-add').addEventListener('click', () => openJournalForm());
+  document.getElementById('sidebar-data').addEventListener('click', () => { openDataManager(); closeMobileSidebar(); });
 
-  // Sidebar collapse toggle (desktop)
-  document.getElementById('sidebar-collapse')?.addEventListener('click', () => {
-    document.body.classList.toggle('sidebar-collapsed');
-    localStorage.setItem('tms-sidebar-collapsed', document.body.classList.contains('sidebar-collapsed') ? '1' : '');
+  // Skip link: move focus without touching the hash (the router owns it).
+  document.getElementById('skip-link').addEventListener('click', event => {
+    event.preventDefault();
+    document.getElementById('main').focus();
   });
 
-  // Mobile close button
-  document.getElementById('sidebar-close')?.addEventListener('click', closeMobileSidebar);
+  // Sidebar collapse toggle (desktop). The inline script in index.html restores it before paint.
+  applySidebarCollapsed(!!localStorage.getItem(COLLAPSED_KEY));
+  document.getElementById('sidebar-collapse').addEventListener('click', () => {
+    const collapsed = document.documentElement.dataset.sidebar !== 'collapsed';
+    applySidebarCollapsed(collapsed);
+    localStorage.setItem(COLLAPSED_KEY, collapsed ? '1' : '');
+  });
 
-  // Mobile sidebar toggle
-  const menuBtn = document.getElementById('mobile-menu-btn');
-  const backdrop = document.getElementById('sidebar-backdrop');
-  menuBtn?.addEventListener('click', () => {
+  // More sheet (compact shell): open from the tab bar, close with the button, the scrim or Esc.
+  document.getElementById('sidebar-close').addEventListener('click', closeMobileSidebar);
+  document.getElementById('tabbar-more').addEventListener('click', () => {
     const isOpen = document.getElementById('app-sidebar').classList.toggle('open');
     syncMobileSidebar();
-    if (isOpen) document.getElementById('sidebar-close')?.focus();
+    if (isOpen) document.getElementById('sidebar-close').focus();
   });
-  backdrop?.addEventListener('click', closeMobileSidebar);
-  const mobileSidebar = matchMedia('(max-width: 860px)');
-  mobileSidebar.addEventListener('change', closeMobileSidebar);
+  document.getElementById('sidebar-backdrop').addEventListener('click', closeMobileSidebar);
+  compactShell.addEventListener('change', () => {
+    closeMobileSidebar();
+    // The settings popover is an inline group in the More sheet; don't leave it floating across the switch.
+    const settings = document.getElementById('settings-panel');
+    if (settings.matches(':popover-open')) settings.hidePopover();
+  });
   syncMobileSidebar();
   document.addEventListener('keydown', event => {
     const sidebar = document.getElementById('app-sidebar');
-    if (!mobileSidebar.matches || !sidebar.classList.contains('open') || document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
+    if (!compactShell.matches || !sidebar.classList.contains('open') || document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
     if (event.key === 'Escape') { event.preventDefault(); closeMobileSidebar(); }
     if (event.key !== 'Tab') return;
-    const items = [...sidebar.querySelectorAll('button:not(:disabled), [tabindex="0"]')].filter(node => node.getClientRects().length);
+    const items = [...sidebar.querySelectorAll('button:not(:disabled), select:not(:disabled), [tabindex="0"]')].filter(node => node.getClientRects().length);
     const first = items[0], last = items.at(-1);
     if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
     else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
@@ -229,8 +201,6 @@ async function boot() {
 
   // Subscribe — re-render whatever page is visible when data changes
   subscribe(() => {
-    renderSidebar();
-    updateAddButton();
     const r = current();
     if (!r) return;
     const routes = {
@@ -247,11 +217,9 @@ async function boot() {
   });
 
   initRouter();
-  renderSidebar();
-  updateAddButton();
-
-  // Watch hash changes to update the add-button label
-  window.addEventListener('hashchange', updateAddButton);
+  syncTabBar();
+  // Registered after the router's own listener, so current() is already the new route.
+  window.addEventListener('hashchange', syncTabBar);
 }
 
 boot().catch(error => showConnectionError(error.message));

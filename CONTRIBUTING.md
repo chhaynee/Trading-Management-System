@@ -88,6 +88,7 @@ These match [ARCHITECTURE.md → Coding conventions](ARCHITECTURE.md#coding-conv
 - **No `console.log` left in shipped code.** Remove or gate behind a debug flag.
 - **No new dependencies** without explanation in the PR (the project deliberately stays vanilla — see [ARCHITECTURE.md → Tech choices](ARCHITECTURE.md#tech-choices)).
 - **Destructive UI actions** (delete, discard) must use `confirmDialog()`, not native `confirm()`.
+- **Docs change with the code.** If your change makes anything in README.md, ARCHITECTURE.md, CONTRIBUTING.md or AGENTS.md wrong, fix it in the same PR. The update rules are in [AGENTS.md → Keeping the docs current](AGENTS.md#keeping-the-docs-current).
 
 ### Soft conventions
 
@@ -121,12 +122,21 @@ Same applies to `exitScreenshotPath` / `exitScreenshotPathUrl`.
 
 ### 2. Adding a new field to any store
 
-You must touch **all four** of these:
+A persisted field touches all of these:
 
-1. `server/schema.sql` — add the column in `snake_case`
-2. `server/server.js` — add idempotent `ALTER TABLE ADD COLUMN IF NOT EXISTS` shim
-3. `server/server.js` — update the store's `MAPPERS` (`toDb` + `fromDb`) for snake↔camel
-4. `js/db-idb.js` — IDB mode stores camelCase as-is, but if the field needs special handling (e.g. Blob), add it here too
+1. `server/schema.sql` — add the column in `snake_case` (fresh databases)
+2. `server/server.js` — add a migration shim for existing databases: check `PRAGMA table_info(<table>)`, then `ALTER TABLE … ADD COLUMN` (SQLite has no `ADD COLUMN IF NOT EXISTS`), plus a backfill `UPDATE` if old rows need a value
+3. `server/server.js` — update the store's `MAPPERS` (`toDb` + `fromDb`) for snake↔camel. `toDb` silently drops fields it doesn't list
+4. `server/data-transfer.js` — add the camelCase name to `FIELDS[store]`, and to `ARRAY_FIELDS` / `OBJECT_FIELDS` / `NUMBER_FIELDS` / `BOOLEAN_FIELDS` if it isn't plain text
+5. `js/backup.js` — the same `FIELDS` and type sets, plus a default in `normalizedRecord()` if it isn't `null`
+
+Steps 4 and 5 are the ones people miss. Backup import **rejects any record with an unlisted field**, so skipping them means every backup containing the new field fails to import.
+
+Also:
+
+- Browser mode stores camelCase objects as-is, so `js/db-idb.js` needs no change unless you add an index (which requires bumping `DB_VERSION`) or the field needs special handling (e.g. a Blob).
+- A value computed on read rather than stored (like the account cap-state fields or `screenshotPathUrl`) goes in `DERIVED_FIELDS` in `js/backup.js` instead, so backups strip it.
+- Add a schema test alongside `tests/account-schema.test.mjs` / `tests/journal-schema.test.mjs`.
 
 Forgetting any of these will cause data loss or silent failures across modes.
 
@@ -151,9 +161,14 @@ If you add a dropdown inside a modal or a card with `overflow: hidden` / `backdr
 
 ```bash
 make test            # runs tests/*.test.mjs (node:test) in a throwaway dev container
+
+# one file, optionally filtered by test name:
+docker compose -f compose.dev.yaml run --rm app node --test --test-name-pattern="warning" ../tests/cap-state.test.mjs
 ```
 
-Without Docker: `cd server && npm test`. The suite covers the server API and schema; the UI is still tested by hand with the matrix below (a fuller harness is a contribution opportunity, see [#wishlist](#wishlist)).
+Without Docker: `cd server && npm test`. This only works if `server/node_modules/better-sqlite3` was built for the Node version you're running (Node 22 is the target). Otherwise every database test fails with `ERR_DLOPEN_FAILED`.
+
+The suite covers the server API, schema and migrations, upload retention, backup/import (server and browser model), storage-mode detection, save status, active-account rules, and the pure models. The UI modules and the IndexedDB adapter are still tested by hand with the checks below (a browser test harness is a contribution opportunity, see [#wishlist](#wishlist)).
 
 ### Smoke test in server mode
 
@@ -170,20 +185,23 @@ Open http://localhost:3001 and verify:
 In your browser DevTools console, while the page is loaded:
 
 ```js
-sessionStorage.setItem('tms-mode', 'idb');
+sessionStorage.setItem('tms-browser-choice', '1');
 location.reload();
 ```
 
-This forces the IDB adapter. Repeat your round-trip test. When done, clear the override:
+This forces the IndexedDB adapter for this tab session. It's the same switch the **Open browser copy** button uses. The browser copy is a separate database, so it starts empty. Repeat your round-trip test. When done, clear the override (or use **Reconnect to saved workspace** in the Data modal):
 
 ```js
-sessionStorage.removeItem('tms-mode');
+sessionStorage.removeItem('tms-browser-choice');
 location.reload();
 ```
+
+`sessionStorage['tms-mode']` is only written for reference; setting it does nothing.
 
 ### Other things to spot-check before opening a PR
 
-- Resize the browser to mobile width (≤480px). Sidebar drawer + main UI both usable?
+- Resize the browser to mobile width (≤480px). Tab bar, the **More** sheet and the main UI all usable?
+- Check light and dark (sidebar settings → Appearance). Colours come only from `css/tokens.css`; `make test` checks their contrast.
 - Hard-refresh (Ctrl+Shift+R) and re-test. Catches caching weirdness with the modal/modal-state.
 - Inspect the database after server-mode changes: `make backup` and open the `tms.db` inside the archive in a SQLite viewer (see *Inspecting the database* in the README). Did rows update as expected? Any orphaned screenshots? (`make shell`, then `ls /data/uploads`)
 
@@ -251,7 +269,7 @@ If it's not clearly out of scope, expect a friendly chat about design before any
 
 Areas where contributions are especially welcome:
 
-- **A real test suite.** Even a few smoke tests covering: server boot, `/api/accounts` round-trip, IDB adapter round-trip, screenshot save/load in both modes.
+- **Browser tests.** The server and the pure models have tests; the UI modules and the IndexedDB adapter don't. Even a few Playwright smoke tests would help: journal create → edit → delete with balance reconciliation, and screenshot save/load in both modes.
 - **A linter/formatter config.** Prettier + ESLint with sensible defaults.
 - **GitHub Actions CI** that runs the tests + linter on every PR.
 - **Issue / PR templates** in `.github/`.

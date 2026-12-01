@@ -1,12 +1,11 @@
 /**
- * journal.js — Gallery + CRUD for trade journal entries.
- * (File kept at journal.js to avoid churn; store is still `journals` in DB.)
+ * journal.js — The trade journal: filterable table / gallery, the trade detail
+ * sheet and the entry form. (Records live in the `journals` store.)
  */
 
 import { data, savejournal, deletejournal, strategyById, accountById, saveAccount, journalStrategyIds, executePlan } from './store.js';
 import { openFormPanel, field, textInput, numberInput, textArea, select, toggleGroup, imageUpload, multiChips, readForm } from './forms.js';
-import { el, INSTRUMENTS, TIMEFRAMES, iconSVG, toast, fmtDate, fmtMoney, customSelect, imageLightbox, accountLabel } from './utils.js';
-import { emptyState } from './accounts.js';
+import { el, INSTRUMENTS, TIMEFRAMES, icon, iconSVG, toast, fmtDate, fmtMoney, customSelect, imageLightbox, accountLabel, makeCardAccessible, openSheet, confirmDialog } from './utils.js';
 import { uid } from './db.js';
 import { reviewTrades, signedPnl, signedR, entryTimestamp, localDateValue, dayBoundary, periodRange, balanceAdjustments, journalAmount } from './review-model.js';
 
@@ -14,7 +13,11 @@ const defaultFilters = () => ({ strategy: 'all', account: 'all', result: 'all', 
 let filters = defaultFilters();
 let journalView = 'table';
 try { journalView = localStorage.getItem('tms-journal-view') === 'gallery' ? 'gallery' : 'table'; } catch { /* Storage may be unavailable in private browsing. */ }
-let detailSequence = 0;
+// Phones fold the filters behind a button; whether it is open survives re-renders.
+let filtersOpen = false;
+// Phones show trades as list rows instead of a table; re-draw when the width crosses over.
+let phoneQuery = null;
+let refreshResults = null;
 
 // Signed P&L delta a journal entry contributes to its account.
 function signedDelta(result, amount) {
@@ -32,93 +35,128 @@ async function applyBalanceChange(accountId, delta) {
   await saveAccount(updated);
 }
 
+// ── Shared pieces of a trade's presentation ─────────────────────────────
+const RESULTS = {
+  win:  { label: 'Win',       tone: 'green' },
+  loss: { label: 'Loss',      tone: 'red' },
+  be:   { label: 'Breakeven', tone: 'gray' },
+};
+
+function pnlTone(value) { return value > 0 ? 'profit' : value < 0 ? 'loss' : 'neutral'; }
+function money(value) { return fmtMoney(value, { sign: true, dp: 2 }); }
+function rLabel(trade) {
+  const value = signedR(trade);
+  return value === null ? '—' : `${value > 0 ? '+' : ''}${Number(value.toFixed(2))}R`;
+}
+function directionWord(trade) { return trade.direction === 'short' ? 'Short' : 'Long'; }
+function tradeDate(trade) { return fmtDate(entryTimestamp(trade)); }
+// One spoken phrase for a trade: "XAU/USD short on Dec 1, 2026".
+function describeTrade(trade) {
+  return `${trade.instrument || 'trade'} ${directionWord(trade).toLowerCase()} on ${tradeDate(trade)}`;
+}
+
+function resultBadge(result) {
+  const meta = RESULTS[result];
+  return meta
+    ? el('span', { class: 'badge', 'data-tone': meta.tone }, meta.label)
+    : el('span', { class: 'neutral' }, '—');
+}
+
+// Direction never relies on colour: an arrow plus the word.
+function directionMark(trade) {
+  return el('span', { class: 'journal-dir' }, icon(trade.direction === 'short' ? 'arrow-down' : 'arrow-up', 12), directionWord(trade));
+}
+
+function strategyChips(trade, emptyLabel = '') {
+  const strategies = journalStrategyIds(trade).map(strategyById).filter(Boolean);
+  if (!strategies.length) {
+    return emptyLabel
+      ? el('span', { class: 'neutral' }, emptyLabel)
+      : el('span', { class: 'neutral' }, el('span', { 'aria-hidden': 'true' }, '—'), el('span', { class: 'sr-only' }, 'No strategy'));
+  }
+  return el('span', { class: 'chip-row' }, ...strategies.map(s =>
+    el('span', { class: 'chip', style: s.color ? { '--chip-color': s.color } : {} }, el('span', { class: 'chip-dot' }), s.name)
+  ));
+}
+
+function journalEmpty({ glyph, title, text, cta, onClick, primary = false, role = null }) {
+  return el('div', { class: 'empty-state', role },
+    el('div', { class: 'empty-state-icon', 'aria-hidden': 'true', html: iconSVG(glyph, 44) }),
+    el('h2', { class: 'empty-state-title' }, title),
+    el('p', { class: 'empty-state-text' }, text),
+    cta ? el('button', { class: 'btn' + (primary ? ' btn-primary' : ''), onClick }, cta) : null
+  );
+}
+
+function tradeCount(n) { return `${n} ${n === 1 ? 'trade' : 'trades'}`; }
+
+// ── Page ────────────────────────────────────────────────────────────────
 export function renderJournalPage() {
   const root = document.querySelector('[data-page="journal"]');
-  root.innerHTML = '';
-  root.appendChild(el('div', { class: 'page-head' },
-    el('div', {},
-      el('div', { class: 'page-eyebrow' }, 'Trade log'),
-      el('h1', { class: 'page-title' }, 'Journal'),
-      el('p', { class: 'page-sub' }, 'Review your trades, compare results, and keep the context behind every entry.')
-    ),
-    el('button', { class: 'btn btn-primary', onClick: () => openJournalForm() },
-      el('span', { html: iconSVG('plus') }), ' New entry'
-    )
-  ));
+  root.replaceChildren();
+  refreshResults = null;
+  const total = data.journals.length;
 
-  if (!data.journals.length) {
-    root.appendChild(emptyState('No journal entries yet', 'Log your first trade. Screenshots and notes can be added whenever you are ready.', 'Add journal entry', () => openJournalForm()));
+  if (!total) {
+    root.appendChild(el('div', { class: 'page-head' }, el('div', {}, el('h1', { class: 'page-title' }, 'Journal'))));
+    root.appendChild(journalEmpty({
+      glyph: 'journal', title: 'No trades yet', text: 'Log a trade to start your journal. Screenshots and notes can be added later.',
+      cta: 'Log trade', onClick: () => openJournalForm(), primary: true,
+    }));
     return;
   }
 
-  const results = el('div', { class: 'journal-content' });
-  const count = el('p', { class: 'journal-results', 'aria-live': 'polite', 'aria-atomic': 'true' });
-  const filterSummary = el('summary', { class: 'journal-filter-summary' }, 'Filters & sorting');
-  const filterDetails = el('details', {
-    class: 'journal-filter-details', 'data-responsive-details': '',
-    open: window.matchMedia('(min-width: 641px)').matches,
-  }, filterSummary);
-  // Only replace results while typing, keeping the search input and its focus intact.
-  const updateResults = () => {
-    const filtered = reviewTrades(data.journals, filters, data);
-    count.textContent = `Showing ${filtered.length} of ${data.journals.length} trades`;
-    const activeFilters = ['strategy', 'account', 'result', 'instrument'].filter(key => filters[key] !== 'all').length
-      + Number(!!(filters.from || filters.to)) + Number(filters.sort !== 'newest');
-    const periodLabel = periodOptions.find(option => option.value === filters.period)?.label || 'All time';
-    filterSummary.textContent = `Filters & sorting · ${activeFilters ? `${activeFilters} active · ` : ''}${periodLabel}${filters.sort === 'newest' ? '' : ' · Custom sorting'}`;
-    results.replaceChildren();
-    if (filters.from && filters.to && filters.from > filters.to) {
-      results.appendChild(el('div', { class: 'empty-inline journal-empty', role: 'status' }, 'Choose an end date on or after the start date.'));
-    } else if (!filtered.length) {
-      results.appendChild(el('div', { class: 'empty-inline journal-empty' }, 'No trades match your filters. Try a wider date range or clear the filters.'));
-    } else if (journalView === 'gallery') {
-      const grid = el('div', { class: 'bt-gallery' });
-      filtered.forEach(b => grid.appendChild(journalCard(b)));
-      results.appendChild(grid);
-    } else results.appendChild(journalTable(filtered));
-  };
+  if (!phoneQuery) {
+    phoneQuery = window.matchMedia('(max-width: 640px)');
+    phoneQuery.addEventListener('change', () => refreshResults?.());
+  }
 
-  const toolbar = el('div', { class: 'journal-toolbar' });
-  toolbar.appendChild(el('label', { class: 'filter-field journal-search' },
-    el('span', {}, 'Search trades'),
-    el('input', { type: 'search', class: 'text-input', value: filters.search, placeholder: 'Instrument, notes, tags, account or strategy…', onInput: e => { filters.search = e.target.value; updateResults(); } })
-  ));
-  const viewToggle = el('div', { class: 'journal-view-toggle', role: 'group', 'aria-label': 'Journal view' });
-  ['table', 'gallery'].forEach(view => viewToggle.appendChild(el('button', {
-    type: 'button', class: 'btn btn-ghost journal-view-btn' + (journalView === view ? ' active' : ''),
-    'aria-pressed': String(journalView === view),
-    onClick: e => {
+  const count = el('p', { class: 'page-sub', 'aria-live': 'polite', 'aria-atomic': 'true' });
+  const results = el('div', { class: 'journal-content' });
+
+  // Toolbar: title, count, and the view switch as the only action.
+  const viewToggle = el('div', { class: 'segmented', role: 'group', 'aria-label': 'View' });
+  [['table', 'Table', 'journal'], ['gallery', 'Gallery', 'grid']].forEach(([view, label, glyph]) => viewToggle.appendChild(el('button', {
+    'aria-pressed': String(journalView === view), dataset: { view },
+    onClick: () => {
       journalView = view;
       try { localStorage.setItem('tms-journal-view', view); } catch { /* View remains available for this session. */ }
-      viewToggle.querySelectorAll('button').forEach(button => {
-        button.classList.toggle('active', button === e.currentTarget);
-        button.setAttribute('aria-pressed', String(button === e.currentTarget));
-      });
+      viewToggle.querySelectorAll('button').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.view === view)));
       updateResults();
     },
-  }, view === 'table' ? 'Table' : 'Gallery')));
-  toolbar.appendChild(viewToggle);
-  root.appendChild(toolbar);
+  }, icon(glyph), label)));
+  root.appendChild(el('div', { class: 'page-head' },
+    el('div', {}, el('h1', { class: 'page-title' }, 'Journal'), count),
+    el('div', { class: 'page-actions' }, viewToggle)
+  ));
 
-  const bar = el('div', { class: 'filter-bar' });
-  bar.appendChild(filterSelect('Account', 'account', [{ value: 'all', label: 'All accounts' }, ...data.accounts.map(a => ({ value: a.id, label: accountLabel(a) }))], updateResults));
-  bar.appendChild(filterSelect('Strategy', 'strategy', [{ value: 'all', label: 'All strategies' }, ...data.strategies.map(s => ({ value: s.id, label: s.name }))], updateResults));
-  bar.appendChild(filterSelect('Result', 'result', [
+  // Filter bar: search, then pop-up selects. Phones fold the selects behind "Filters".
+  const searchInput = el('input', { type: 'search', value: filters.search, placeholder: 'Search trades', 'aria-label': 'Search trades',
+    title: 'Search by instrument, notes, tags, account or strategy',
+    onInput: e => { filters.search = e.target.value; updateResults(); } });
+  const group = el('div', { class: 'journal-filter-group', id: 'journal-filter-group' });
+  const toggleCount = el('span', { class: 'badge', 'data-tone': 'blue', hidden: true });
+  const filterToggle = el('button', { class: 'btn journal-filter-toggle', 'aria-expanded': String(filtersOpen), 'aria-controls': group.id,
+    onClick: () => { filtersOpen = !filtersOpen; syncFilterToggle(); } }, icon('filter'), 'Filters', toggleCount);
+  const syncFilterToggle = () => {
+    filterToggle.setAttribute('aria-expanded', String(filtersOpen));
+    group.toggleAttribute('data-open', filtersOpen);
+  };
+  syncFilterToggle();
+
+  group.appendChild(filterSelect('Account', 'account', [{ value: 'all', label: 'All accounts' }, ...data.accounts.map(a => ({ value: a.id, label: accountLabel(a) }))], () => updateResults()));
+  group.appendChild(filterSelect('Strategy', 'strategy', [{ value: 'all', label: 'All strategies' }, ...data.strategies.map(s => ({ value: s.id, label: s.name }))], () => updateResults()));
+  group.appendChild(filterSelect('Result', 'result', [
     { value: 'all', label: 'All results' },
     { value: 'win',  label: 'Wins' },
     { value: 'loss', label: 'Losses' },
     { value: 'be',   label: 'Breakeven' },
-  ], updateResults));
+  ], () => updateResults()));
   const instruments = [...new Set([...INSTRUMENTS, ...data.journals.map(b => b.instrument).filter(Boolean)])];
-  bar.appendChild(filterSelect('Instrument', 'instrument', [{ value: 'all', label: 'All instruments' }, ...instruments.map(i => ({ value: i, label: i }))], updateResults));
-  bar.appendChild(filterSelect('Sort by', 'sort', [
-    { value: 'newest', label: 'Newest trade' }, { value: 'oldest', label: 'Oldest trade' },
-    { value: 'pnl-high', label: 'P&L: high to low' }, { value: 'pnl-low', label: 'P&L: low to high' },
-    { value: 'r-high', label: 'R: high to low' }, { value: 'r-low', label: 'R: low to high' },
-  ], updateResults));
-  filterDetails.appendChild(bar);
-  const fromInput = el('input', { type: 'date', class: 'text-input', value: filters.from, 'aria-label': 'Trade date from' });
-  const toInput = el('input', { type: 'date', class: 'text-input', value: filters.to, 'aria-label': 'Trade date to' });
+  group.appendChild(filterSelect('Instrument', 'instrument', [{ value: 'all', label: 'All instruments' }, ...instruments.map(i => ({ value: i, label: i }))], () => updateResults()));
+
+  const fromInput = el('input', { type: 'date', class: 'input', value: filters.from, 'aria-label': 'Trade date from' });
+  const toInput = el('input', { type: 'date', class: 'input', value: filters.to, 'aria-label': 'Trade date to' });
   const periodOptions = [{ value: 'all', label: 'All time' }, { value: 'today', label: 'Today' }, { value: '7d', label: 'Last 7 days' }, { value: '30d', label: 'Last 30 days' }, { value: 'month', label: 'This month' }, { value: 'custom', label: 'Custom dates' }];
   let periodControl;
   const updateDates = () => {
@@ -139,24 +177,67 @@ export function renderJournalPage() {
     }
     updateResults();
   });
-  periodControl.setAttribute('aria-label', 'Journal period');
-  filterDetails.appendChild(el('div', { class: 'journal-date-range' },
-    el('label', { class: 'filter-field' }, el('span', {}, 'Period'), periodControl),
-    el('label', { class: 'filter-field' }, el('span', {}, 'From'), fromInput),
-    el('label', { class: 'filter-field' }, el('span', {}, 'To'), toInput),
-    el('button', { type: 'button', class: 'btn btn-ghost', onClick: () => {
-      filters = defaultFilters();
-      toolbar.querySelector('input[type="search"]').value = '';
-      bar.querySelectorAll('[data-filter-key]').forEach(control => control.setValue(filters[control.dataset.filterKey]));
-      fromInput.value = '';
-      toInput.value = '';
-      periodControl.setValue('all');
-      updateResults();
-    } }, 'Clear filters')
+  periodControl.setAttribute('aria-label', 'Period');
+  periodControl.classList.add('journal-filter');
+  group.appendChild(periodControl);
+  // The two date fields only matter for a custom period.
+  const dateRange = el('div', { class: 'journal-date-range', role: 'group', 'aria-label': 'Custom dates' },
+    el('div', { class: 'input-group' }, el('span', { class: 'input-affix', 'aria-hidden': 'true' }, 'From'), fromInput),
+    el('div', { class: 'input-group' }, el('span', { class: 'input-affix', 'aria-hidden': 'true' }, 'To'), toInput)
+  );
+  group.appendChild(dateRange);
+
+  group.appendChild(filterSelect('Sort by', 'sort', [
+    { value: 'newest', label: 'Newest first' }, { value: 'oldest', label: 'Oldest first' },
+    { value: 'pnl-high', label: 'P&L: high to low' }, { value: 'pnl-low', label: 'P&L: low to high' },
+    { value: 'r-high', label: 'R: high to low' }, { value: 'r-low', label: 'R: low to high' },
+  ], () => updateResults()));
+
+  const clearFilters = () => {
+    filters = defaultFilters();
+    searchInput.value = '';
+    group.querySelectorAll('[data-filter-key]').forEach(control => control.setValue(filters[control.dataset.filterKey]));
+    fromInput.value = '';
+    toInput.value = '';
+    periodControl.setValue('all');
+    updateResults();
+    // The button that was pressed is gone now: hand focus to a control that is still there.
+    (filterToggle.getClientRects().length ? filterToggle : searchInput).focus();
+  };
+  const clearButton = el('button', { class: 'btn btn-ghost journal-clear', hidden: true, onClick: clearFilters }, 'Clear');
+  group.appendChild(clearButton);
+
+  root.appendChild(el('div', { class: 'filter-bar journal-filters', role: 'search', 'aria-label': 'Filter trades' },
+    el('label', { class: 'search-field journal-search' }, icon('search'), searchInput),
+    filterToggle,
+    group
   ));
-  root.appendChild(filterDetails);
-  root.appendChild(count);
   root.appendChild(results);
+
+  // Only replace results while typing, keeping the search input and its focus intact.
+  function updateResults() {
+    const filtered = reviewTrades(data.journals, filters, data);
+    const activeFilters = ['strategy', 'account', 'result', 'instrument'].filter(key => filters[key] !== 'all').length
+      + Number(filters.period !== 'all' || !!(filters.from || filters.to)) + Number(filters.sort !== 'newest');
+    count.textContent = filtered.length === total ? tradeCount(total) : `${filtered.length} of ${tradeCount(total)}`;
+    dateRange.hidden = filters.period !== 'custom';
+    clearButton.hidden = !activeFilters && !filters.search.trim();
+    toggleCount.hidden = !activeFilters;
+    toggleCount.textContent = String(activeFilters);
+    filterToggle.setAttribute('aria-label', activeFilters ? `Filters, ${activeFilters} active` : 'Filters');
+
+    results.replaceChildren();
+    if (filters.from && filters.to && filters.from > filters.to) {
+      results.appendChild(journalEmpty({ glyph: 'calendar', title: 'End date is before the start date', text: 'Choose an end date on or after the start date.', role: 'status' }));
+    } else if (!filtered.length) {
+      results.appendChild(journalEmpty({ glyph: 'search', title: 'No trades match these filters', text: 'Try a wider date range or fewer filters.', cta: 'Clear filters', onClick: clearFilters }));
+    } else if (journalView === 'gallery') {
+      const grid = el('div', { class: 'grid-auto journal-gallery' });
+      filtered.forEach(b => grid.appendChild(journalCard(b)));
+      results.appendChild(grid);
+    } else results.appendChild(phoneQuery.matches ? journalList(filtered) : journalTable(filtered));
+  }
+  refreshResults = updateResults;
   updateResults();
 }
 
@@ -166,197 +247,186 @@ export const renderjournalPage = renderJournalPage;
 function filterSelect(label, key, options, onChange) {
   const control = customSelect(options, filters[key], (v) => { filters[key] = v; onChange(); });
   control.setAttribute('aria-label', label);
+  control.classList.add('journal-filter');
   control.dataset.filterKey = key;
-  return el('label', { class: 'filter-field' },
-    el('span', {}, label),
-    control
-  );
+  return control;
 }
 
-function pnlTone(value) { return value > 0 ? 'pnl-positive' : value < 0 ? 'pnl-negative' : 'pnl-neutral'; }
-function rLabel(trade) {
-  const value = signedR(trade);
-  return value === null ? '—' : `${value > 0 ? '+' : ''}${Number(value.toFixed(2))}R`;
-}
-
+// Desktop: one row per trade. The date is a real button (the row's keyboard
+// handle); a click anywhere else on the row opens the same detail.
 function journalTable(trades) {
-  const labels = ['Trade date', 'Account', 'Instrument', 'Strategy', 'Result', 'P&L', 'R', 'Actions'];
   const body = el('tbody');
   trades.forEach(b => {
     const pnl = signedPnl(b);
-    const strategies = journalStrategyIds(b).map(strategyById).filter(Boolean);
-    const values = [fmtDate(entryTimestamp(b)), accountLabel(accountById(b.accountId)),
-      `${b.instrument || '—'} · ${b.timeframe || '—'}`, strategies.map(s => s.name).join(' + ') || 'No strategy',
-      (b.result || '—').toUpperCase(), fmtMoney(pnl, { sign: true }), rLabel(b)];
-    const row = el('tr');
-    values.forEach((value, index) => row.appendChild(el('td', { 'data-label': labels[index], class: index === 5 ? pnlTone(pnl) : index === 6 ? pnlTone(signedR(b)) : '' }, value)));
-    row.appendChild(el('td', { 'data-label': 'Actions' },
-      el('div', { class: 'journal-table-actions' },
-        el('button', { type: 'button', class: 'btn btn-ghost btn-sm', 'aria-label': `View ${b.instrument || 'trade'} on ${fmtDate(entryTimestamp(b))}`, onClick: () => openJournalDetail(b) }, 'View'),
-        el('button', { type: 'button', class: 'btn btn-ghost btn-sm', 'aria-label': `Edit ${b.instrument || 'trade'} on ${fmtDate(entryTimestamp(b))}`, onClick: () => openJournalForm(b) }, 'Edit')
+    const account = accountLabel(accountById(b.accountId));
+    body.appendChild(el('tr', { class: 'is-clickable', onClick: () => openJournalDetail(b) },
+      el('td', {}, el('button', { class: 'journal-open', 'aria-label': `Open ${describeTrade(b)}` }, tradeDate(b))),
+      el('td', { class: 'journal-cell-account' }, el('span', { class: 'truncate', title: account }, account)),
+      el('td', {}, el('span', { class: 'journal-instrument' },
+        el('span', { class: 'journal-inst' }, b.instrument || '—'),
+        b.timeframe ? el('span', { class: 'journal-tf' }, b.timeframe) : null,
+        directionMark(b)
+      )),
+      el('td', {}, strategyChips(b)),
+      el('td', {}, resultBadge(b.result)),
+      el('td', { class: 'num ' + pnlTone(pnl) }, money(pnl)),
+      el('td', { class: 'num ' + pnlTone(signedR(b)) }, rLabel(b)),
+      el('td', { class: 'journal-cell-edit' },
+        el('button', { class: 'icon-btn', title: 'Edit trade', 'aria-label': `Edit ${describeTrade(b)}`,
+          onClick: e => { e.stopPropagation(); openJournalForm(b); } }, el('span', { html: iconSVG('edit') }))
       )
     ));
-    body.appendChild(row);
   });
-  return el('div', { class: 'journal-table-wrap' }, el('table', { class: 'journal-table', 'aria-label': 'Trade journal' },
-    el('thead', {}, el('tr', {}, ...labels.map(label => el('th', { scope: 'col' }, label)))), body
+  const th = (label, cls = '') => el('th', { scope: 'col', class: cls }, label);
+  return el('div', { class: 'table-wrap' }, el('table', { class: 'data-table journal-trades', 'aria-label': 'Trades' },
+    el('thead', {}, el('tr', {},
+      th('Date'), th('Account'), th('Instrument'), th('Strategy'), th('Result'), th('P&L', 'num'), th('R', 'num'),
+      el('th', { scope: 'col' }, el('span', { class: 'sr-only' }, 'Edit'))
+    )),
+    body
   ));
 }
 
-function journalCard(b) {
-  const strategies = journalStrategyIds(b).map(strategyById).filter(Boolean);
-  const a = accountById(b.accountId);
-  const stratChips = strategies.length
-    ? strategies.map(s => el('span', { class: 'mini-chip', style: { background: s.color + '22', color: s.color, borderColor: s.color + '55' } }, s.name))
-    : [el('span', { class: 'mini-chip' }, 'No strategy')];
-  return el('article', { class: 'bt-card', role: 'button', tabindex: '0', 'aria-label': `Review ${b.instrument || 'trade'} on ${fmtDate(entryTimestamp(b))}`, onKeydown: e => {
-      if (e.target !== e.currentTarget || !['Enter', ' '].includes(e.key)) return;
-      e.preventDefault();
-      openJournalDetail(b);
-    }, onClick: (e) => {
-      if (e.target.closest('button')) return;
-      openJournalDetail(b);
-    } },
-    el('div', { class: 'bt-thumb-lg' },
-      (b.screenshotPathUrl || b.screenshotPath)
-        ? el('img', { class: 'bt-thumb-image', src: b.screenshotPathUrl || b.screenshotPath, loading: 'lazy', decoding: 'async', alt: `Entry chart for ${b.instrument || 'trade'} on ${fmtDate(entryTimestamp(b))}` })
-        : el('div', { class: 'bt-thumb-placeholder' }, 'No screenshot'),
-      el('span', { class: 'bt-result-badge ' + (b.result || 'be') }, (b.result || '—').toUpperCase()),
-      signedR(b) !== null ? el('span', { class: 'bt-r-badge' }, rLabel(b)) : null
-    ),
-    el('div', { class: 'bt-card-body' },
-      el('div', { class: 'bt-card-row' },
-        ...stratChips,
-        el('span', { class: 'mini-chip tf' }, b.timeframe || '—'),
-        el('span', { class: 'mini-chip inst' }, b.instrument || '—')
+// Phones: one list row per trade; a tap opens the detail (which holds Edit).
+function journalList(trades) {
+  const list = el('div', { class: 'list journal-trade-list', role: 'group', 'aria-label': 'Trades' });
+  trades.forEach(b => {
+    const pnl = signedPnl(b);
+    const open = () => openJournalDetail(b);
+    list.appendChild(makeCardAccessible(el('div', { class: 'list-row is-clickable', onClick: open },
+      el('div', { class: 'list-row-main' },
+        el('div', { class: 'list-row-title' }, el('span', { class: 'journal-row-title' },
+          el('span', { class: 'journal-inst' }, b.instrument || '—'), directionMark(b), resultBadge(b.result)
+        )),
+        el('div', { class: 'list-row-sub' }, `${tradeDate(b)} · ${accountLabel(accountById(b.accountId))}`)
       ),
-      el('p', { class: 'bt-desc' }, b.description ? b.description.split('\n')[0].slice(0, 140) : 'No description'),
-      el('div', { class: 'bt-card-foot' },
-        el('span', {}, accountLabel(a)),
-        el('span', {}, fmtDate(entryTimestamp(b)))
-      ),
-      el('div', { class: 'card-actions' },
-        el('button', { class: 'btn btn-ghost btn-sm', onClick: (e) => { e.stopPropagation(); openJournalForm(b); } },
-          el('span', { html: iconSVG('edit') }), ' Edit'
-        ),
-        el('span', { class: pnlTone(signedPnl(b)) }, fmtMoney(signedPnl(b), { sign: true }))
-      )
-    )
-  );
+      el('div', { class: 'list-row-trail' }, el('span', { class: 'journal-row-figures' },
+        el('span', { class: 'journal-row-pnl num ' + pnlTone(pnl) }, money(pnl)),
+        el('span', { class: 'journal-row-r num' }, rLabel(b))
+      ))
+    ), open));
+  });
+  return list;
 }
 
-export function openJournalDetail(b) {
-  const strategies = journalStrategyIds(b).map(strategyById).filter(Boolean);
-  const a = accountById(b.accountId);
-  const titleText = strategies.length ? strategies.map(s => s.name).join(' + ') : 'Untitled strategy';
-  const titleId = `journal-detail-title-${++detailSequence}`;
-  const previousFocus = document.activeElement;
-  const previousOverflow = document.body.style.overflow;
-  let closed = false;
-  const overlay = el('div', { class: 'bt-detail-overlay' });
-  const modal = el('div', { class: 'bt-detail-modal', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': titleId, tabindex: '-1' },
-    el('div', { class: 'bt-detail-header' },
-      el('div', {},
-        el('div', { class: 'bt-detail-title', id: titleId }, titleText),
-        el('div', { class: 'bt-detail-sub' },
-          `${b.instrument || '—'} · ${b.timeframe || '—'} · ${(b.direction || 'long').toUpperCase()} · ${fmtDate(entryTimestamp(b))}`
-        ),
-        strategies.length > 1 ? el('div', { class: 'chip-row', style: { marginTop: '8px' } },
-          ...strategies.map(s => el('span', { class: 'mini-chip', style: { background: s.color + '22', color: s.color, borderColor: s.color + '55' } }, s.name))
-        ) : null
+function journalCard(b) {
+  const pnl = signedPnl(b);
+  const src = b.screenshotPathUrl || b.screenshotPath;
+  const open = () => openJournalDetail(b);
+  return makeCardAccessible(el('article', { class: 'card card-flush is-clickable journal-card', onClick: open },
+    el('div', { class: 'journal-card-shot' },
+      src
+        ? el('img', { src, loading: 'lazy', decoding: 'async', alt: '' })
+        : el('div', { class: 'journal-card-noshot' }, icon('image', 24), el('span', {}, 'No screenshot'))
+    ),
+    el('div', { class: 'journal-card-body' },
+      el('div', { class: 'journal-card-line' },
+        el('span', { class: 'journal-card-title' }, el('span', { class: 'truncate' }, b.instrument || '—'), directionMark(b), resultBadge(b.result)),
+        el('span', { class: 'journal-card-pnl num ' + pnlTone(pnl) }, money(pnl))
       ),
-      el('div', { class: 'bt-detail-actions' },
-        el('button', { class: 'btn btn-ghost btn-sm', onClick: () => { close(false); openJournalForm(b); } },
-          el('span', { html: iconSVG('edit') }), ' Edit'
-        ),
-        el('button', { class: 'icon-btn', onClick: () => close(), 'aria-label': 'Close' },
-          el('span', { html: iconSVG('close') })
-        )
+      el('div', { class: 'journal-card-line journal-card-meta' },
+        el('span', { class: 'truncate' }, `${tradeDate(b)} · ${accountLabel(accountById(b.accountId))}`),
+        el('span', { class: 'num' }, rLabel(b))
       )
+    )
+  ), open);
+}
+
+// ── Trade detail sheet ──────────────────────────────────────────────────
+export function openJournalDetail(b) {
+  const pnl = signedPnl(b);
+  const shots = [
+    b.screenshotPath ? { src: b.screenshotPathUrl || b.screenshotPath, caption: 'Entry', alt: 'Entry screenshot' } : null,
+    b.exitScreenshotPath ? { src: b.exitScreenshotPathUrl || b.exitScreenshotPath, caption: 'Exit', alt: 'Exit screenshot' } : null,
+  ].filter(Boolean);
+  const stat = (label, value, extra = '') => el('div', { class: 'journal-stat' + (extra ? ' ' + extra : '') }, el('dt', {}, label), el('dd', {}, value));
+
+  const errorBox = el('div', { class: 'form-error', role: 'alert', tabindex: '-1', hidden: true });
+  const content = el('div', { class: 'journal-detail-content' },
+    errorBox,
+    shots.length
+      ? el('div', { class: 'journal-shots' }, ...shots.map(shot => el('figure', { class: 'journal-shot' },
+          el('figcaption', {}, shot.caption),
+          el('button', { class: 'journal-shot-btn', 'aria-label': `Enlarge ${shot.alt.toLowerCase()}`, onClick: () => imageLightbox(shot.src, shot.alt) },
+            el('img', { src: shot.src, alt: shot.alt, decoding: 'async' })
+          )
+        )))
+      : el('div', { class: 'journal-shots-empty' }, icon('image', 20), 'No screenshots'),
+    el('dl', { class: 'journal-stats' },
+      stat('Result', resultBadge(b.result)),
+      stat('P&L', el('span', { class: 'num ' + pnlTone(pnl) }, money(pnl))),
+      stat('R', el('span', { class: 'num ' + pnlTone(signedR(b)) }, rLabel(b))),
+      stat('Timeframe', b.timeframe || '—'),
+      stat('Strategy', strategyChips(b, 'No strategy'), 'journal-stat-wide')
     ),
-    (b.screenshotPath || b.exitScreenshotPath)
-      ? el('div', { class: 'bt-detail-images' },
-          b.screenshotPath
-            ? el('figure', { class: 'bt-detail-image' },
-                el('figcaption', { class: 'bt-detail-image-cap' }, 'Entry'),
-                el('img', {
-                  src: b.screenshotPathUrl || b.screenshotPath,
-                  alt: 'Entry screenshot',
-                  role: 'button', tabindex: '0', 'aria-label': 'Enlarge entry screenshot',
-                  style: { cursor: 'zoom-in' },
-                  onClick: () => imageLightbox(b.screenshotPathUrl || b.screenshotPath, 'Entry screenshot'),
-                  onKeydown: e => { if (['Enter', ' '].includes(e.key)) { e.preventDefault(); imageLightbox(b.screenshotPathUrl || b.screenshotPath, 'Entry screenshot'); } },
-                })
-              )
-            : null,
-          b.exitScreenshotPath
-            ? el('figure', { class: 'bt-detail-image' },
-                el('figcaption', { class: 'bt-detail-image-cap' }, 'Exit · TP / SL'),
-                el('img', {
-                  src: b.exitScreenshotPathUrl || b.exitScreenshotPath,
-                  alt: 'Exit screenshot',
-                  role: 'button', tabindex: '0', 'aria-label': 'Enlarge exit screenshot',
-                  style: { cursor: 'zoom-in' },
-                  onClick: () => imageLightbox(b.exitScreenshotPathUrl || b.exitScreenshotPath, 'Exit screenshot'),
-                  onKeydown: e => { if (['Enter', ' '].includes(e.key)) { e.preventDefault(); imageLightbox(b.exitScreenshotPathUrl || b.exitScreenshotPath, 'Exit screenshot'); } },
-                })
-              )
-            : null,
-        )
-      : el('div', { class: 'bt-detail-image empty' }, 'No screenshot'),
-    el('div', { class: 'bt-detail-meta' },
-      metaPill('Result', (b.result || '—').toUpperCase(), `result ${b.result}`),
-      metaPill('Signed R', rLabel(b)),
-      metaPill(
-        b.result === 'loss' ? 'Amount lost ($)' : b.result === 'win' ? 'Amount won ($)' : 'Amount ($)',
-        fmtMoney(signedPnl(b), { sign: true }),
-        'amount ' + (b.result || '')
-      ),
-      metaPill('Account', accountLabel(a)),
-      metaPill('Entry', fmtDate(entryTimestamp(b)))
-    ),
-    el('div', { class: 'bt-detail-body' },
-      el('h4', {}, 'Notes'),
-      el('p', {}, b.description || 'No notes.'),
-      (b.tags || []).length ? el('div', { class: 'chip-row', style: { marginTop: '10px' } },
-        ...b.tags.map(t => el('span', { class: 'mini-chip' }, '#' + t))
+    el('section', { class: 'journal-notes' },
+      el('h3', { class: 'journal-detail-label' }, 'Notes'),
+      b.description
+        ? el('p', { class: 'journal-notes-text' }, b.description)
+        : el('p', { class: 'journal-notes-text neutral' }, 'No notes.'),
+      (b.tags || []).length ? el('div', { class: 'chip-row journal-tags', 'aria-label': 'Tags' },
+        ...b.tags.map(t => el('span', { class: 'chip' }, '#' + t))
       ) : null
     )
   );
-  overlay.appendChild(modal);
-  function close(restoreFocus = true) {
-    if (closed) return;
-    closed = true;
-    overlay.classList.remove('open');
-    overlay.inert = true;
-    document.removeEventListener('keydown', onKey, true);
-    document.body.style.overflow = previousOverflow;
-    if (restoreFocus && previousFocus?.isConnected) previousFocus.focus();
-    setTimeout(() => overlay.remove(), 220);
-  }
-  function onKey(e) {
-    // A screenshot lightbox opened above this dialog owns its own keyboard handling.
-    if (!overlay.contains(document.activeElement)) return;
-    if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); close(); }
-    if (e.key !== 'Tab') return;
-    const focusable = [...modal.querySelectorAll('button, a[href], [tabindex="0"]')].filter(node => !node.disabled && node.getClientRects().length);
-    const first = focusable[0];
-    const last = focusable[focusable.length - 1];
-    if (!first) { e.preventDefault(); modal.focus(); }
-    else if (e.shiftKey && (document.activeElement === first || document.activeElement === modal)) { e.preventDefault(); last.focus(); }
-    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
-  }
-  overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
-  document.addEventListener('keydown', onKey, true);
-  document.body.style.overflow = 'hidden';
-  document.body.appendChild(overlay);
-  requestAnimationFrame(() => { overlay.classList.add('open'); modal.querySelector('[aria-label="Close"]')?.focus(); });
-}
-function metaPill(label, value, extra = '') {
-  return el('div', { class: 'meta-pill ' + extra },
-    el('div', { class: 'meta-pill-l' }, label),
-    el('div', { class: 'meta-pill-v' }, value)
-  );
+
+  const deleteBtn = el('button', { class: 'btn btn-ghost-danger' }, 'Delete trade');
+  const editBtn = el('button', { class: 'btn btn-primary', autofocus: '' }, 'Edit trade');
+  const sheet = openSheet({
+    title: `${b.instrument || 'Trade'} · ${directionWord(b)}`,
+    content,
+    footer: [deleteBtn, el('div', { class: 'sheet-foot-spacer' }), editBtn],
+    size: 'lg',
+    className: 'journal-detail',
+  });
+
+  // Date and account sit under the title in the sheet head.
+  const title = sheet.sheet.querySelector('.sheet-title');
+  const sub = el('p', { class: 'journal-detail-sub', id: title.id + '-sub' }, `${tradeDate(b)} · ${accountLabel(accountById(b.accountId))}`);
+  const heading = el('div', { class: 'journal-detail-heading' });
+  title.replaceWith(heading);
+  heading.append(title, sub);
+  sheet.sheet.setAttribute('aria-describedby', sub.id);
+
+  editBtn.addEventListener('click', () => { sheet.close(); openJournalForm(b); });
+
+  // Deleting here is the same two writes as deleting from the entry form: the
+  // journal, then the account balance. The ledger keeps a retry from repeating
+  // a step that already succeeded.
+  const applied = new Map(b.accountId ? [[b.accountId, signedDelta(b.result, b.amount)]] : []);
+  let deleted = false;
+  let busy = false;
+  deleteBtn.addEventListener('click', async () => {
+    if (busy) return;
+    if (!deleted) {
+      const ok = await confirmDialog({ title: 'Delete this trade?', message: 'This cannot be undone.', confirmLabel: 'Delete trade', danger: true });
+      if (!ok) return;
+    }
+    busy = true;
+    deleteBtn.disabled = true;
+    editBtn.disabled = true;
+    errorBox.hidden = true;
+    try {
+      if (!deleted) { await deletejournal(b.id); deleted = true; }
+      for (const step of balanceAdjustments(applied, null, 0)) {
+        await applyBalanceChange(step.accountId, step.delta);
+        applied.set(step.accountId, step.contribution);
+      }
+      toast('Trade deleted');
+      sheet.close();
+    } catch (err) {
+      errorBox.textContent = deleted
+        ? 'The trade was deleted, but the account balance was not updated. Press "Finish deleting" to retry.'
+        : (err.message || 'Could not delete. Please retry.');
+      errorBox.hidden = false;
+      errorBox.focus();
+      if (deleted) deleteBtn.textContent = 'Finish deleting';
+    } finally {
+      busy = false;
+      deleteBtn.disabled = false;
+      editBtn.disabled = deleted;
+    }
+  });
 }
 
 export function openJournalForm(existing = null, defaults = {}) {
@@ -392,28 +462,32 @@ export function openJournalForm(existing = null, defaults = {}) {
   const b = { ...base, ...draft };
   if (Object.hasOwn(draft, 'strategyIds')) b.strategyId = draft.strategyIds[0] || null;
   const planId = defaults.planId || (existing && existing.planId) || null;
-  const linkedPlan = planId ? data.plans.find(p => p.id === planId) : null;
-  const isDisciplineViolation = !!linkedPlan && linkedPlan.grade === 'SKIP';
   const initialStrategyIds = journalStrategyIds(b);
   const stratOpts = data.strategies.map(s => ({ value: s.id, label: s.name }));
   const instrumentOptions = [...new Set([...INSTRUMENTS, b.instrument].filter(Boolean))].map(value => ({ value, label: value }));
   const timeframeOptions = [...new Set([...TIMEFRAMES, b.timeframe].filter(Boolean))].map(value => ({ value, label: value }));
-  const acctOpts = [{ value: '', label: '— Unassigned —' }, ...data.accounts.map(a => ({ value: a.id, label: accountLabel(a) }))];
+  const acctOpts = [{ value: '', label: 'Unassigned' }, ...data.accounts.map(a => ({ value: a.id, label: accountLabel(a) }))];
   const resultToggle = toggleGroup({ name: 'result', value: b.result || 'win', options: [
     { value: 'win',  label: 'Win' },
     { value: 'loss', label: 'Loss' },
     { value: 'be',   label: 'Breakeven' }
   ]});
 
-  const amountField = field('Amount ($)', numberInput({ name: 'amount', value: b.amount != null && b.amount !== '' ? Math.abs(Number(b.amount)) : '', step: 'any', min: 0, placeholder: 'e.g. 150' }), 'Leave blank if unknown; enter 0 for a recorded zero. Breakeven counts as zero in reviews.');
-  const rAchievedField = field('R achieved', numberInput({ name: 'rAchieved', value: b.rAchieved != null && b.rAchieved !== '' ? Math.abs(Number(b.rAchieved)) : '', step: 'any', min: 0, placeholder: 'e.g. 2.8' }), 'Enter a positive magnitude. Losses with no R recorded count as −1R in reviews.');
+  const amountField = field('Amount', el('div', { class: 'input-group' },
+    el('span', { class: 'input-affix', 'aria-hidden': 'true' }, '$'),
+    numberInput({ name: 'amount', value: b.amount != null && b.amount !== '' ? Math.abs(Number(b.amount)) : '', step: 'any', min: 0, placeholder: '150' })
+  ), 'Leave blank if unknown. Breakeven counts as zero in reviews.');
+  const rAchievedField = field('R achieved', el('div', { class: 'input-group' },
+    numberInput({ name: 'rAchieved', value: b.rAchieved != null && b.rAchieved !== '' ? Math.abs(Number(b.rAchieved)) : '', step: 'any', min: 0, placeholder: '2.8' }),
+    el('span', { class: 'input-affix', 'aria-hidden': 'true' }, 'R')
+  ), 'A loss with no R counts as -1R in reviews.');
   const amountRow = el('div', { class: 'form-row' }, amountField, rAchievedField);
 
   function syncResultFields(result) {
     rAchievedField.style.display = result === 'be' ? 'none' : '';
     const amountLabel = amountField.querySelector('.form-label');
     if (amountLabel) {
-      amountLabel.textContent = result === 'loss' ? 'Amount lost ($)' : result === 'be' ? 'Amount ($)' : 'Amount won ($)';
+      amountLabel.textContent = result === 'loss' ? 'Amount lost' : result === 'be' ? 'Amount' : 'Amount won';
     }
   }
   syncResultFields(b.result || 'win');
@@ -425,12 +499,7 @@ export function openJournalForm(existing = null, defaults = {}) {
   });
 
   const body = el('div', {},
-    Object.keys(draft).length ? el('p', { class: 'form-help', role: 'status' }, 'Your unsaved draft was restored on this device. Review it, then save when ready.') : null,
-    isDisciplineViolation
-      ? el('div', { class: 'discipline-warning-banner' },
-          el('strong', {}, 'Discipline violation warning:'),
-          ' This plan failed must-pass checks. Logging it anyway will be recorded as a discipline violation.')
-      : null,
+    Object.keys(draft).length ? el('p', { class: 'form-help', role: 'status' }, 'Your unsaved draft was restored.') : null,
     field('Account', select({ name: 'accountId', value: b.accountId || '', options: acctOpts })),
     row(
       field('Instrument', select({ name: 'instrument', value: b.instrument || 'XAU/USD', options: instrumentOptions })),
@@ -446,39 +515,38 @@ export function openJournalForm(existing = null, defaults = {}) {
     amountRow,
     field('Strategies', stratOpts.length
       ? multiChips({ name: 'strategyIds', values: initialStrategyIds, options: stratOpts })
-      : el('div', { class: 'form-empty-note' }, 'Create a strategy first.'),
-      'Choose any strategies that contributed to this trade.'),
+      : el('div', { class: 'form-empty-note' }, 'No strategies yet. Add one on the Strategies page.')),
     el('details', { class: 'form-details', open: !!(b.screenshotPath || b.exitScreenshotPath) },
-      el('summary', {}, 'Screenshots · optional'),
+      el('summary', {}, 'Screenshots'),
       row(
-        field('Entry screenshot', imageUpload({ name: 'screenshotPath', value: b.screenshotPath || '' }), 'Chart at the moment of trade entry.'),
-        field('Exit screenshot', imageUpload({ name: 'exitScreenshotPath', value: b.exitScreenshotPath || '' }), 'Chart when TP / SL hit. You can add it later.')
+        field('Entry screenshot', imageUpload({ name: 'screenshotPath', value: b.screenshotPath || '' })),
+        field('Exit screenshot', imageUpload({ name: 'exitScreenshotPath', value: b.exitScreenshotPath || '' }), 'You can add this later.')
       )
     ),
     el('details', { class: 'form-details', open: !!(b.description || b.tags?.length) },
-      el('summary', {}, 'Notes and tags · optional'),
+      el('summary', {}, 'Notes and tags'),
       field('Notes', textArea({ name: 'description', value: b.description || '', rows: 4, placeholder: 'What you saw, why you entered, how it played out…' })),
-      field('Tags', tagInput({ name: 'tags', values: b.tags || [], pending: b.tagPending || '' }), 'Type a tag and press Add or Enter.')
+      field('Tags', tagInput({ name: 'tags', values: b.tags || [], pending: b.tagPending || '' }), 'Press Enter to add a tag.')
     )
   );
   openFormPanel({
-    title: existing ? 'Edit journal entry' : 'New journal entry',
+    title: existing ? 'Edit trade' : 'Log trade',
     body,
     width: 760,
     draftKey,
-    submitLabel: existing ? 'Save changes' : 'Save entry',
+    submitLabel: 'Save trade',
     onDelete: existing ? async () => {
       if (operationInProgress) throw new Error('Wait for the current save to finish.');
       operationInProgress = true;
       try {
         if (!deleted) { await deletejournal(entryId); deleted = true; }
         await reconcileBalance();
-        toast('Journal entry deleted');
+        toast('Trade deleted');
       } finally { operationInProgress = false; }
     } : null,
     onSubmit: async (form) => {
       if (operationInProgress) throw new Error('Wait for the current request to finish.');
-      if (deleted) throw new Error('This entry was deleted. Retry Delete to finish updating the account balance.');
+      if (deleted) throw new Error('This trade was deleted. Retry Delete to finish updating the account balance.');
       operationInProgress = true;
       try {
         const raw = readForm(form, ['tags', 'strategyIds'], []);
@@ -521,7 +589,7 @@ export function openJournalForm(existing = null, defaults = {}) {
         }
 
         await reconcileBalance(newAccountId, signedDelta(newResult, newAmount));
-        toast(existing ? 'Journal entry updated' : 'Journal entry saved');
+        toast(existing ? 'Trade updated' : 'Trade saved');
       } finally { operationInProgress = false; }
     }
   });
@@ -535,12 +603,12 @@ function tagInput({ name, values = [], pending = '' }) {
   const wrap = el('div', { class: 'tag-input' });
   const hidden = el('input', { type: 'hidden', name, value: Array.from(selected).join(',') });
   const list = el('div', { class: 'tag-list' });
-  const input = el('input', { type: 'text', class: 'text-input tag-text', name: 'tagPending', value: pending, 'aria-label': 'New tag', placeholder: 'e.g. patient' });
+  const input = el('input', { type: 'text', class: 'text-input tag-text', name: 'tagPending', value: pending, 'aria-label': 'New tag', placeholder: 'patient' });
   function render() {
     list.innerHTML = '';
     Array.from(selected).forEach(t => {
-      list.appendChild(el('span', { class: 'chip active' }, '#' + t,
-        el('button', { type: 'button', class: 'chip-remove', 'aria-label': `Remove tag ${t}`, onClick: () => { selected.delete(t); hidden.value = Array.from(selected).join(','); hidden.dispatchEvent(new Event('change', { bubbles: true })); render(); } }, '×')
+      list.appendChild(el('span', { class: 'chip' }, '#' + t,
+        el('button', { type: 'button', class: 'chip-remove', 'aria-label': `Remove tag ${t}`, onClick: () => { selected.delete(t); hidden.value = Array.from(selected).join(','); hidden.dispatchEvent(new Event('change', { bubbles: true })); render(); input.focus(); } }, el('span', { html: iconSVG('x', 10) }))
       ));
     });
   }
@@ -552,7 +620,7 @@ function tagInput({ name, values = [], pending = '' }) {
   input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addTag(); } });
   wrap.appendChild(list);
   wrap.appendChild(el('div', { class: 'tag-entry-row', style: { display: 'flex', gap: '8px' } }, input,
-    el('button', { type: 'button', class: 'btn btn-ghost btn-sm', onClick: addTag }, 'Add')
+    el('button', { type: 'button', class: 'btn', onClick: addTag }, 'Add')
   ));
   wrap.appendChild(hidden);
   render();

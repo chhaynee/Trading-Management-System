@@ -1,277 +1,384 @@
-/* ── Journal gallery ─────────────────────────────────── */
-.filter-bar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  padding: 12px 14px;
-  margin-bottom: 16px;
-  backdrop-filter: blur(14px);
-  position: relative;
-  z-index: 50;
-}
-.filter-field {
-  display: flex; flex-direction: column; gap: 3px;
-  min-width: 140px; flex: 1;
-}
-.filter-field > span {
-  font-size: 9.5px;
-  color: var(--hint);
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-  font-weight: 600;
-}
-.filter-select {
-  background: rgba(255,255,255,0.04);
-  color: var(--text);
-  border: 1px solid var(--border2);
-  border-radius: 8px;
-  padding: 8px 10px;
-  font-family: inherit;
-  font-size: 12.5px;
-  cursor: pointer;
-  outline: none;
-  transition: border-color 0.2s var(--ease);
-}
-.filter-select:focus { border-color: var(--gold-dim); }
+/* ==========================================================================
+   Journal page (js/journal.js): the filter bar, the trade table and its phone
+   list, gallery cards and the trade detail sheet.
 
-.bt-gallery {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 14px;
-}
+   Buttons, chips, badges, tables, lists, cards, sheets and form controls come
+   from components.css and forms.css; this file only lays out journal content.
+   ========================================================================== */
 
-.bt-card {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  overflow: hidden;
-  cursor: pointer;
-  transition: all 0.25s var(--ease);
-  display: flex; flex-direction: column;
-}
-.bt-card:hover {
-  transform: translateY(-2px);
-  border-color: rgba(245, 158, 11, 0.3);
-  box-shadow: 0 12px 28px -12px rgba(0,0,0,0.5);
-}
+@layer pages {
 
-.bt-thumb-lg {
-  aspect-ratio: 16 / 10;
-  background: rgba(255,255,255,0.03) center/cover no-repeat;
-  position: relative;
-  border-bottom: 1px solid var(--border);
-}
-.bt-thumb-placeholder {
-  position: absolute; inset: 0;
-  display: flex; align-items: center; justify-content: center;
-  color: var(--hint);
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.12em;
-  background: repeating-linear-gradient(45deg,
-    rgba(255,255,255,0.015) 0 10px,
-    rgba(255,255,255,0.035) 10px 20px);
-}
-.bt-result-badge {
-  position: absolute;
-  top: 10px; left: 10px;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  padding: 3px 8px;
-  border-radius: 6px;
-  box-shadow: 0 4px 12px -4px rgba(0,0,0,0.5);
-}
-.bt-result-badge.win { background: var(--green); color: #03170a; }
-.bt-result-badge.loss { background: var(--red); color: #1a0606; }
-.bt-result-badge.be { background: #64748b; color: white; }
-.bt-r-badge {
-  position: absolute;
-  top: 10px; right: 10px;
-  font-size: 11px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  padding: 3px 8px;
-  border-radius: 6px;
-  background: rgba(10, 12, 20, 0.8);
-  border: 1px solid var(--border2);
-  color: var(--gold);
-  backdrop-filter: blur(8px);
-}
+  /* ── Filter bar ──────────────────────────────────────────────────────── */
 
-.bt-card-body { padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
-.bt-card-row { display: flex; flex-wrap: wrap; gap: 4px; }
-.bt-desc {
-  font-size: 12px;
-  color: var(--muted);
-  line-height: 1.5;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.bt-card-foot {
-  display: flex; justify-content: space-between;
-  font-size: 10.5px;
-  color: var(--hint);
-  padding-top: 8px;
-  border-top: 1px solid var(--border);
-}
+  /* On desktop the selects flow in the bar itself; phones fold them away. */
+  .journal-filter-group {
+    display: contents;
+  }
 
-/* ── Journal detail modal ───────────────────────────── */
-.bt-detail-overlay {
-  position: fixed; inset: 0;
-  background: rgba(3, 5, 10, 0.75);
-  backdrop-filter: blur(6px);
-  display: flex; align-items: center; justify-content: center;
-  padding: 24px;
-  z-index: 200;
-  opacity: 0;
-  transition: opacity 0.25s var(--ease);
-}
-.bt-detail-overlay.open { opacity: 1; }
-.bt-detail-modal {
-  background: #0a0c14;
-  border: 1px solid var(--border2);
-  border-radius: 18px;
-  max-width: 960px;
-  width: 100%;
-  max-height: 90vh;
-  overflow-y: auto;
-  box-shadow: 0 30px 80px -20px rgba(0,0,0,0.8);
-  transform: scale(0.96);
-  transition: transform 0.25s var(--ease);
-}
-.bt-detail-overlay.open .bt-detail-modal { transform: scale(1); }
-.bt-detail-header {
-  display: flex; justify-content: space-between; align-items: flex-start;
-  gap: 12px;
-  padding: 20px 24px 16px;
-  border-bottom: 1px solid var(--border);
-  position: sticky; top: 0;
-  background: #0a0c14;
-  z-index: 1;
-}
-.bt-detail-title { font-size: 18px; font-weight: 700; color: var(--text); letter-spacing: -0.02em; }
-.bt-detail-sub { font-size: 11.5px; color: var(--hint); margin-top: 4px; letter-spacing: 0.04em; font-variant-numeric: tabular-nums; }
-.bt-detail-actions { display: flex; gap: 6px; }
-.bt-detail-images {
-  background: rgba(0,0,0,0.4);
-  border-bottom: 1px solid var(--border);
-  padding: 20px;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-  gap: 16px;
-}
-.bt-detail-image {
-  background: rgba(0,0,0,0.4);
-  border-bottom: 1px solid var(--border);
-  padding: 20px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  margin: 0;
-}
-.bt-detail-images .bt-detail-image {
-  background: transparent;
-  border-bottom: none;
-  padding: 0;
-}
-.bt-detail-image-cap {
-  font-family: 'JetBrains Mono', monospace, ui-monospace;
-  font-size: 10px;
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
-  color: var(--hint);
-  align-self: flex-start;
-}
-.bt-detail-image img {
-  max-width: 100%;
-  max-height: 60vh;
-  border-radius: 10px;
-  border: 1px solid var(--border);
-}
-.bt-detail-image.empty {
-  aspect-ratio: 16 / 9;
-  justify-content: center;
-  color: var(--hint);
-}
-.bt-detail-meta {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  gap: 10px;
-  padding: 18px 24px;
-  border-bottom: 1px solid var(--border);
-}
+  .journal-filter-toggle {
+    display: none;
+  }
 
-.meta-pill {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 10px 12px;
-}
-.meta-pill-l { font-size: 9.5px; color: var(--hint); text-transform: uppercase; letter-spacing: 0.1em; font-weight: 600; }
-.meta-pill-v { font-size: 15px; font-weight: 700; color: var(--text); margin-top: 4px; letter-spacing: -0.015em; font-variant-numeric: tabular-nums; }
-.meta-pill.result.win .meta-pill-v { color: var(--green); }
-.meta-pill.result.loss .meta-pill-v { color: var(--red); }
-.meta-pill.result.be .meta-pill-v { color: var(--muted); }
-.meta-pill.amount.win .meta-pill-v { color: var(--green); }
-.meta-pill.amount.loss .meta-pill-v { color: var(--red); }
-.meta-pill.amount.be .meta-pill-v { color: var(--muted); }
-.bt-detail-body { padding: 20px 24px 24px; }
-.bt-detail-body h4 {
-  font-size: 11px; color: var(--hint);
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-  font-weight: 600;
-  margin-bottom: 8px;
-}
-.bt-detail-body p { font-size: 13px; line-height: 1.6; color: var(--text); white-space: pre-wrap; }
+  /* Pop-up selects are as wide as their value where the browser can do that. */
+  .journal-filter {
+    flex: 0 1 auto;
+    width: 152px;
+  }
 
-.bt-card .card-actions {
-  display: flex; justify-content: space-between; align-items: center;
-  gap: 8px;
-  padding-top: 10px;
-  margin-top: 4px;
-  border-top: 1px solid var(--border);
-}
-.bt-result-mini {
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  padding: 3px 8px;
-  border-radius: 6px;
-  background: #64748b;
-  color: white;
-}
-.bt-result-mini.win { background: var(--green); color: #03170a; }
-.bt-result-mini.loss { background: var(--red); color: #1a0606; }
+  @supports (field-sizing: content) {
+    .journal-filter {
+      width: auto;
+      max-width: 220px;
+      field-sizing: content;
+    }
+  }
 
-.bt-thumb-strat {
-  position: absolute;
-  top: 6px; left: 6px;
-  font-size: 9.5px;
-  font-weight: 600;
-  padding: 2px 7px;
-  border-radius: 5px;
-  color: #0a0c14;
-  max-width: calc(100% - 12px);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  letter-spacing: 0.02em;
-}
+  .journal-date-range {
+    display: flex;
+    gap: var(--sp-2);
+  }
 
-.account-equity-chart {
-  margin-top: 12px;
-  padding: 12px 6px;
-  background: rgba(255,255,255,0.02);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  display: flex; justify-content: center;
+  /* ── Table (wider than a phone) ──────────────────────────────────────── */
+
+  /* The date is the row's keyboard handle. */
+  .journal-open {
+    min-height: var(--hit);
+    border-radius: var(--radius-xs);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .journal-trades tr:has(.journal-open:focus-visible) {
+    background: var(--fill-4);
+  }
+
+  .journal-cell-account {
+    max-width: 240px;
+  }
+
+  .journal-cell-account > .truncate {
+    display: block;
+  }
+
+  .journal-instrument {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-2);
+    white-space: nowrap;
+  }
+
+  .journal-inst {
+    font-weight: var(--fw-medium);
+  }
+
+  .journal-tf,
+  .journal-dir {
+    color: var(--text-2);
+    font-size: var(--fs-subhead);
+    font-weight: var(--fw-regular);
+  }
+
+  .journal-dir {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    white-space: nowrap;
+  }
+
+  .journal-cell-edit {
+    width: 1%;
+    padding-left: 0;
+    text-align: right;
+  }
+
+  /* ── Phone list rows ─────────────────────────────────────────────────── */
+
+  .journal-row-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .journal-row-figures {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+  }
+
+  .journal-row-pnl {
+    font-weight: var(--fw-semibold);
+  }
+
+  .journal-row-r {
+    font-size: var(--fs-footnote);
+  }
+
+  /* ── Gallery ─────────────────────────────────────────────────────────── */
+
+  .journal-card {
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* 4px inside a card: the picture's corners stay concentric with the card's. */
+  .journal-card-shot {
+    aspect-ratio: 16 / 10;
+    margin: var(--sp-1) var(--sp-1) 0;
+    border-radius: var(--radius-md);
+    background: var(--surface-2);
+    overflow: hidden;
+  }
+
+  .journal-card-shot > img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .journal-card-noshot {
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: var(--sp-1);
+    height: 100%;
+    color: var(--text-2);
+    font-size: var(--fs-footnote);
+  }
+
+  .journal-card-body {
+    display: grid;
+    gap: 2px;
+    padding: var(--sp-3) var(--sp-4) var(--sp-3);
+  }
+
+  .journal-card-line {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-3);
+    min-width: 0;
+  }
+
+  .journal-card-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    font-size: var(--fs-headline);
+    font-weight: var(--fw-semibold);
+  }
+
+  .journal-card-pnl {
+    font-weight: var(--fw-semibold);
+    white-space: nowrap;
+  }
+
+  .journal-card-meta {
+    color: var(--text-2);
+    font-size: var(--fs-footnote);
+  }
+
+  /* ── Trade detail sheet ──────────────────────────────────────────────── */
+
+  .journal-detail-heading {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .journal-detail-sub {
+    margin-top: 2px;
+    color: var(--text-2);
+    font-size: var(--fs-subhead);
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+
+  .journal-detail-content {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-5);
+  }
+
+  .journal-shots {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+    gap: var(--sp-3);
+  }
+
+  .journal-shot {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .journal-shot > figcaption,
+  .journal-detail-label {
+    color: var(--text-2);
+    font-size: var(--fs-subhead);
+    font-weight: var(--fw-medium);
+    letter-spacing: 0;
+  }
+
+  .journal-shot-btn {
+    display: block;
+    width: 100%;
+    border-radius: var(--radius-md);
+    background: var(--surface-2);
+    overflow: hidden;
+    cursor: zoom-in;
+  }
+
+  .journal-shot-btn > img {
+    display: block;
+    width: 100%;
+    max-height: 52dvh;
+    object-fit: contain;
+  }
+
+  .journal-shots-empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--sp-2);
+    padding: var(--sp-6) var(--sp-4);
+    border-radius: var(--radius-md);
+    background: var(--surface-2);
+    color: var(--text-2);
+    font-size: var(--fs-subhead);
+  }
+
+  /* Result, P&L, R and timeframe side by side; strategies on a row below. */
+  .journal-stats {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    padding: var(--sp-3) 0;
+    border-radius: var(--radius-md);
+    background: var(--surface-2);
+  }
+
+  .journal-stat {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-1);
+    min-width: 0;
+    padding: 0 var(--sp-4);
+  }
+
+  .journal-stat + .journal-stat {
+    border-inline-start: 0.5px solid var(--separator);
+  }
+
+  .journal-stat > dt {
+    color: var(--text-2);
+    font-size: var(--fs-footnote);
+  }
+
+  .journal-stat > dd {
+    display: flex;
+    align-items: center;
+    min-height: 24px;
+    font-size: var(--fs-title-3);
+    font-weight: var(--fw-semibold);
+    line-height: var(--lh-tight);
+    letter-spacing: var(--tracking-tight);
+  }
+
+  .journal-stat + .journal-stat-wide {
+    grid-column: 1 / -1;
+    margin-top: var(--sp-3);
+    padding-top: var(--sp-3);
+    border-top: 0.5px solid var(--separator);
+    border-inline-start: 0;
+  }
+
+  .journal-stat-wide > dd {
+    font-size: var(--fs-body);
+    font-weight: var(--fw-regular);
+    letter-spacing: 0;
+  }
+
+  .journal-notes {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-1);
+  }
+
+  .journal-notes-text {
+    line-height: var(--lh-normal);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .journal-tags {
+    margin-top: var(--sp-2);
+  }
+
+  /* ── Phones ──────────────────────────────────────────────────────────── */
+
+  @media (max-width: 640px) {
+    /* Search and the Filters button share the first row. */
+    .journal-filters {
+      align-items: center;
+    }
+
+    .journal-search {
+      flex: 1 1 0;
+      max-width: none;
+    }
+
+    .journal-filter-toggle {
+      display: inline-flex;
+    }
+
+    .journal-filter-group {
+      display: none;
+    }
+
+    .journal-filter-group[data-open] {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--sp-2);
+      width: 100%;
+    }
+
+    .journal-filter {
+      width: 100%;
+      max-width: none;
+    }
+
+    .journal-date-range,
+    .journal-clear {
+      grid-column: 1 / -1;
+    }
+
+    .journal-date-range > .input-group {
+      flex: 1 1 0;
+      min-width: 0;
+    }
+
+    .journal-clear {
+      justify-self: start;
+    }
+
+    .journal-stats {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      row-gap: var(--sp-3);
+    }
+
+    .journal-stat:nth-child(odd) {
+      border-inline-start: 0;
+    }
+
+    .journal-stat:nth-child(n + 3) {
+      padding-top: var(--sp-3);
+      border-top: 0.5px solid var(--separator);
+    }
+
+    .journal-stat + .journal-stat-wide {
+      margin-top: 0;
+    }
+  }
 }
-.account-equity-chart svg { max-width: 100%; height: auto; }

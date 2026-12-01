@@ -1,175 +1,409 @@
-/* ── Strategy cards ─────────────────────────────────── */
-.strategy-card {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 18px 20px;
-  cursor: pointer;
-  transition: all 0.25s var(--ease);
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  position: relative;
-  overflow: hidden;
-}
-.strategy-card::before {
-  content: '';
-  position: absolute;
-  left: 0; top: 0; bottom: 0;
-  width: 3px;
-  background: var(--strat-color, var(--gold));
-  opacity: 0.8;
-}
-.strategy-card:hover {
-  transform: translateY(-2px);
-  border-color: rgba(245, 158, 11, 0.3);
-  box-shadow: 0 10px 24px -12px rgba(0,0,0,0.5);
-}
-.strategy-card-head {
-  display: flex; align-items: center; gap: 10px;
-}
-.color-swatch-sm {
-  width: 12px; height: 12px; border-radius: 4px;
-  box-shadow: 0 0 10px currentColor;
-  flex-shrink: 0;
-}
-.color-swatch-lg {
-  width: 18px; height: 18px; border-radius: 6px;
-  box-shadow: 0 0 14px currentColor;
-}
-.strategy-card h3 {
-  flex: 1;
-  font-size: 15px; font-weight: 600;
-  color: var(--text);
-  letter-spacing: -0.01em;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-.strategy-summary {
-  font-size: 12px;
-  color: var(--muted);
-  line-height: 1.5;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.strategy-stats {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 8px;
-  padding: 10px 0;
-  border-top: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
-}
-.stat { text-align: left; }
-.stat-v {
-  font-size: 14px; font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  color: var(--text);
-  letter-spacing: -0.015em;
-}
-.stat-l {
-  font-size: 9.5px;
-  color: var(--hint);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  margin-top: 2px;
-  font-weight: 600;
-}
-.strategy-spark { height: 48px; }
-.strategy-foot {
-  display: flex; justify-content: space-between; align-items: center;
-}
-.acct-chips { display: flex; gap: 4px; }
-.acct-chip {
-  width: 22px; height: 22px;
-  border-radius: 50%;
-  background: rgba(255,255,255,0.06);
-  border: 1px solid var(--border2);
-  font-size: 9px; font-weight: 700;
-  color: var(--muted);
-  display: flex; align-items: center; justify-content: center;
-  margin-left: -4px;
-  letter-spacing: 0.02em;
-}
-.acct-chip:first-child { margin-left: 0; }
-.acct-chip.lg { width: 32px; height: 32px; font-size: 11px; margin-left: 0; }
+/* Strategies: the list of cards and the strategy detail page (js/strategies.js),
+   plus the global checklist page (js/doctrine.js). Components come from
+   components.css / forms.css; this file only lays out what is specific to
+   these pages. */
 
-/* ── Strategy detail ───────────────────────────────── */
-.strategy-detail-title { display: flex; align-items: center; gap: 12px; }
-.detail-grid {
-  display: grid;
-  grid-template-columns: 1.4fr 1fr 1fr;
-  gap: 14px;
-  margin-bottom: 14px;
-}
-@media (max-width: 1000px) {
-  .detail-grid { grid-template-columns: 1fr; }
-}
-.detail-main { grid-row: span 1; }
-.long-text { font-size: 13px; line-height: 1.6; color: var(--text); white-space: pre-wrap; }
-.detail-stats {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-}
-.detail-stat {
-  padding: 10px 12px;
-  background: rgba(255,255,255,0.03);
-  border-radius: 10px;
-  border: 1px solid var(--border);
-}
-.detail-stat-v {
-  font-size: 18px; font-weight: 700;
-  color: var(--text);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.02em;
-}
-.detail-stat-l {
-  font-size: 10px;
-  color: var(--hint);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  margin-top: 2px;
-  font-weight: 600;
-}
-.acct-list { display: flex; flex-direction: column; gap: 8px; }
-.acct-row { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
-.acct-row-name { font-size: 13px; font-weight: 500; }
-.acct-row-meta { font-size: 11px; color: var(--hint); }
+@layer pages {
 
-.card-head-row {
-  display: flex; justify-content: space-between; align-items: center;
-  margin-bottom: 12px;
-}
+  /* ── Colour mark ─────────────────────────────────────────────────────── */
 
-.bt-thumb-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
-  gap: 8px;
-  margin-top: 10px;
+  /* A strategy's colour is user data. It arrives inline as --chip-color and
+     only ever fills this dot; the hairline keeps a pale colour visible. */
+  .strategy-dot {
+    flex-shrink: 0;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--chip-color, var(--gray));
+    box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--text) 24%, transparent);
+  }
+
+  .strategy-dot-lg {
+    width: 14px;
+    height: 14px;
+  }
+
+  /* ── Strategy card ───────────────────────────────────────────────────── */
+
+  /* Two siblings share the card: the region that opens the strategy fills
+     it, and the edit button is laid over its corner. */
+  .strategy-card {
+    position: relative;
+    display: flex;
+    padding: 0;
+  }
+
+  .strategy-card-open {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-3);
+    min-width: 0;
+    padding: var(--card-pad);
+    border-radius: inherit;
+  }
+
+  .strategy-card-head {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--sp-2);
+    padding-right: var(--control-h-sm);
+  }
+
+  /* Centred on the first line of the name. */
+  .strategy-card-head > .strategy-dot {
+    margin-top: calc((1.3 * var(--fs-headline) - 10px) / 2);
+  }
+
+  .strategy-card-name {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    min-width: 0;
+    overflow: hidden;
+    font-size: var(--fs-headline);
+    font-weight: var(--fw-semibold);
+    line-height: 1.3;
+    letter-spacing: 0;
+    overflow-wrap: anywhere;
+    text-wrap: wrap;
+  }
+
+  /* Level with the first line of the name; the glyph ends at the card's
+     content edge. */
+  .strategy-card-edit {
+    position: absolute;
+    top: calc(var(--card-pad) + (1.3 * var(--fs-headline) - var(--control-h-sm)) / 2);
+    right: calc(var(--card-pad) - (var(--control-h-sm) - 14px) / 2);
+  }
+
+  .strategy-card-desc {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    color: var(--text-2);
+    font-size: var(--fs-subhead);
+    overflow-wrap: anywhere;
+  }
+
+  .strategy-card-desc.is-empty {
+    color: var(--text-3);
+  }
+
+  /* Columns as wide as their labels, spread across the card. The row is
+     pushed down so the figures line up along a row of cards. */
+  .strategy-card-figures {
+    display: grid;
+    grid-template-columns: repeat(4, auto);
+    align-items: end;
+    justify-content: space-between;
+    gap: var(--sp-2);
+    margin-top: auto;
+    padding-top: var(--sp-1);
+  }
+
+  .strategy-figure {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .strategy-figure-label {
+    color: var(--text-2);
+    font-size: var(--fs-footnote);
+    line-height: 1.3;
+  }
+
+  .strategy-figure-value {
+    font-size: var(--fs-headline);
+    font-weight: var(--fw-semibold);
+    line-height: var(--lh-tight);
+  }
+
+  .strategy-card-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-1) var(--sp-3);
+    /* As tall with text only as with avatars, so the hairlines line up. */
+    box-sizing: content-box;
+    min-height: 24px;
+    padding-top: var(--sp-3);
+    border-top: 0.5px solid var(--separator);
+    color: var(--text-2);
+    font-size: var(--fs-footnote);
+  }
+
+  .strategy-card-accounts {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-1);
+  }
+
+  .strategy-avatar-sm {
+    width: 24px;
+    height: 24px;
+    border-radius: var(--radius-xs);
+    font-size: var(--fs-caption);
+  }
+
+  /* ── Detail: toolbar ─────────────────────────────────────────────────── */
+
+  /* Back link above the title, actions centred beside both. On phones the
+     actions share the first row with the back link, as in an iOS nav bar. */
+  .strategy-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "back actions"
+      "title actions";
+    align-items: center;
+    gap: 0 var(--sp-4);
+  }
+
+  .strategy-head-back {
+    grid-area: back;
+    justify-self: start;
+  }
+
+  .strategy-head-title {
+    grid-area: title;
+    align-items: flex-start;
+  }
+
+  /* Centred on the first line of the title. */
+  .strategy-head-title > .strategy-dot {
+    margin-top: calc((var(--lh-tight) * var(--fs-page-title) - 14px) / 2);
+  }
+
+  .strategy-head-actions {
+    grid-area: actions;
+    flex-wrap: nowrap;
+  }
+
+  /* ── Detail: content ─────────────────────────────────────────────────── */
+
+  .strategy-detail {
+    display: grid;
+    gap: var(--gap);
+    margin-bottom: var(--sp-8);
+  }
+
+  .strategy-detail > * {
+    min-width: 0;
+  }
+
+  .strategy-detail-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    gap: var(--gap);
+  }
+
+  /* A card left alone on the last row takes the full width. */
+  .strategy-detail-grid > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+
+  .strategy-text {
+    max-width: 72ch;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+
+  .strategy-sub-label {
+    margin: var(--sp-4) 0 var(--sp-2);
+    color: var(--text-2);
+    font-size: var(--fs-subhead);
+    font-weight: var(--fw-medium);
+    letter-spacing: 0;
+  }
+
+  /* Linked accounts: rows that open the account. The negative margin lets
+     the hover fill reach past the text without moving it. */
+  .strategy-accounts {
+    display: grid;
+    gap: 2px;
+    margin: 0 calc(-1 * var(--sp-2));
+  }
+
+  .strategy-account {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-3);
+    width: 100%;
+    min-height: var(--row-h);
+    padding: 6px var(--sp-2);
+    border-radius: var(--radius-sm);
+    color: var(--text-3);
+    transition: background-color var(--dur-1) var(--ease);
+  }
+
+  .strategy-account:active {
+    background: var(--fill-3);
+  }
+
+  @media (hover: hover) {
+    .strategy-account:hover {
+      background: var(--fill-4);
+    }
+  }
+
+  .strategy-account-main {
+    flex: 1 1 auto;
+    display: grid;
+    min-width: 0;
+  }
+
+  /* Account names often differ only at the end: wrap before cutting. */
+  .strategy-account-name {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    color: var(--text);
+    font-weight: var(--fw-medium);
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+  }
+
+  .strategy-account-sub {
+    color: var(--text-2);
+    font-size: var(--fs-footnote);
+  }
+
+  /* The curve fills whatever height the row of cards ends up with. */
+  .strategy-curve-card {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .strategy-curve {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 160px;
+  }
+
+  .strategy-curve > svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  .strategy-check {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-3);
+    padding: var(--sp-2) 0;
+  }
+
+  .strategy-check:first-child {
+    padding-top: 0;
+  }
+
+  .strategy-check:last-child {
+    padding-bottom: 0;
+  }
+
+  .strategy-check + .strategy-check {
+    border-top: 0.5px solid var(--separator);
+  }
+
+  .strategy-check-main {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .strategy-check-desc {
+    color: var(--text-2);
+    font-size: var(--fs-footnote);
+  }
+
+  .strategy-trades-count {
+    margin-left: var(--sp-2);
+    color: var(--text-2);
+    font-weight: var(--fw-regular);
+  }
+
+  /* ── Detail: trade thumbnails ────────────────────────────────────────── */
+
+  .strategy-trade {
+    display: block;
+    width: 100%;
+  }
+
+  .strategy-trade-shot {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  @media (hover: hover) {
+    .strategy-trade:hover {
+      box-shadow: inset 0 0 0 1.5px var(--control-border);
+    }
+  }
+
+  /* ── Checklist page (#doctrine/checklist) ────────────────────────────── */
+
+  .checklist-page-intro {
+    max-width: 72ch;
+    margin-bottom: var(--sp-4);
+    color: var(--text-2);
+    font-size: var(--fs-subhead);
+  }
+
+  /* An editor of short rows reads better at form width than across the page. */
+  .checklist-page-card {
+    max-width: 860px;
+  }
+
+  /* ── Compact shell ───────────────────────────────────────────────────── */
+
+  @media (max-width: 860px) {
+    .strategy-detail-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  /* ── Phone ───────────────────────────────────────────────────────────── */
+
+  @media (max-width: 640px) {
+    .strategy-head {
+      grid-template-areas:
+        "back actions"
+        "title title";
+      row-gap: var(--sp-1);
+    }
+
+    /* Edit and Delete become icon buttons; their names stay for screen readers. */
+    .strategy-head-action {
+      width: var(--control-h);
+      padding: 0;
+    }
+
+    .strategy-head-action-label {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
+    .strategy-curve {
+      min-height: 140px;
+    }
+  }
 }
-.bt-thumb {
-  aspect-ratio: 16 / 10;
-  background: rgba(255,255,255,0.03) center/cover no-repeat;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  cursor: pointer;
-  position: relative;
-  overflow: hidden;
-  transition: all 0.2s var(--ease);
-}
-.bt-thumb:hover { border-color: var(--gold-dim); }
-.bt-thumb-label {
-  position: absolute; left: 0; right: 0; bottom: 0;
-  padding: 5px 8px;
-  display: flex; justify-content: space-between;
-  background: linear-gradient(to top, rgba(0,0,0,0.8), transparent);
-  font-size: 10px;
-  color: white;
-  font-weight: 600;
-}
-.bt-result { padding: 1px 5px; border-radius: 4px; letter-spacing: 0.05em; }
-.bt-result.win { background: var(--green); color: #03170a; }
-.bt-result.loss { background: var(--red); color: #1a0606; }
-.bt-result.be { background: #64748b; color: white; }

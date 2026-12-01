@@ -1,60 +1,39 @@
 /**
- * daily-cap-band.js — Renders today's P&L vs personal/firm caps on the dashboard.
+ * daily-cap-band.js — How a daily-cap state reads on the dashboard.
  *
- * Returns a DOM node when the active account is in caution+ state, or null
- * when safe. Caller (dashboard) inserts this between the KPI row and the
- * Portfolio Accounts section.
+ * capStateInfo(state) gives the words, tone, icon and meter state the Today
+ * card shows for a cap state. dailyCapBand(account) returns the warning banner
+ * for the active account, or null while its state is safe.
  */
 
-import { el } from './utils.js';
+import { el, icon } from './utils.js';
 
-const STATE_COPY = {
-  safe:              null,
-  caution:           'Approaching personal daily cap. Stay disciplined.',
-  warning:           'Approaching personal daily cap. Consider stopping for the day.',
-  breach_imminent:   'Personal cap nearly hit. SOP Rule 5: 3 trades/day max.',
-  personal_breached: 'Personal cap reached. SOP Rule 5: stop trading.',
-  firm_breached:     'FIRM CAP BREACHED. Account at risk.',
+// `tone` is a badge tone, `meter` a .meter data-state, `banner` a .banner tone.
+const CAP_STATES = {
+  safe:              { label: 'Within limits',     tone: 'green',  icon: 'check-circle', meter: 'safe' },
+  caution:           { label: 'Caution',           tone: 'yellow', icon: 'info',         meter: 'caution',  banner: 'warning',
+                       message: 'Approaching the personal daily cap. Stay disciplined.' },
+  warning:           { label: 'Warning',           tone: 'orange', icon: 'warning',      meter: 'warning',  banner: 'warning',
+                       message: 'Approaching the personal daily cap. Consider stopping for the day.' },
+  breach_imminent:   { label: 'Breach imminent',   tone: 'red',    icon: 'warning',      meter: 'serious',  banner: 'danger',
+                       message: 'Personal cap nearly hit. SOP Rule 5: 3 trades a day at most.' },
+  personal_breached: { label: 'Daily cap reached', tone: 'red',    icon: 'x-circle',     meter: 'critical', banner: 'danger',
+                       message: 'Personal cap reached. SOP Rule 5: stop trading.' },
+  firm_breached:     { label: 'Firm cap breached', tone: 'red',    icon: 'x-circle',     meter: 'critical', banner: 'danger',
+                       message: 'Firm cap breached. The account is at risk.' },
 };
+
+export function capStateInfo(state) {
+  return CAP_STATES[state] || CAP_STATES.safe;
+}
 
 export function dailyCapBand(account) {
   if (!account) return null;
-  if (account.capState === 'safe' || !account.capState) return null;
+  const info = CAP_STATES[account.capState];
+  if (!info || !info.message) return null;
 
-  const fmtUsd = (v) => `${v < 0 ? '-' : ''}$${Math.abs(v).toFixed(2)}`;
-
-  const head = el('div', { class: 'dcb-head' },
-    el('span', { class: 'dcb-eyebrow' }, 'TODAY · ACTIVE ACCOUNT'),
-    el('span', { class: 'dcb-account' }, account.name || ''),
-  );
-
-  const summary = el('div', { class: 'dcb-summary' },
-    `${fmtUsd(account.dailyPnlToday)} of ${fmtUsd(account.personalCapDollars)} personal cap (${Math.round(account.personalCapPctUsed)}% used)`
-  );
-
-  const pBar = bar(account.personalCapPctUsed, `Personal ${account.personalDailyCapPct ?? 3}%`);
-  const fBar = bar(account.firmCapPctUsed,     `Firm ${account.firmDailyCapPct ?? 5}%`);
-
-  const message = STATE_COPY[account.capState];
-  const messageEl = message
-    ? el('div', { class: 'dcb-message' }, '⚠ ' + message)
-    : null;
-
-  return el('section', { class: `daily-cap-band daily-cap-band--${account.capState.replace(/_/g, '-')}` },
-    head,
-    summary,
-    pBar,
-    fBar,
-    messageEl,
-  );
-}
-
-function bar(pctUsed, label) {
-  const clamped = Math.min(100, Math.max(0, pctUsed || 0));
-  return el('div', { class: 'dcb-bar' },
-    el('div', { class: 'dcb-bar-track' },
-      el('div', { class: 'dcb-bar-fill', style: { width: clamped + '%' } }),
-    ),
-    el('span', { class: 'dcb-bar-label' }, label),
+  return el('div', { class: 'banner daily-cap-band', 'data-tone': info.banner },
+    el('span', { class: 'banner-icon', 'aria-hidden': 'true' }, icon(info.icon, 18)),
+    el('div', { class: 'banner-body' }, info.message)
   );
 }

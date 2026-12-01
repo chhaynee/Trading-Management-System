@@ -1,24 +1,62 @@
 /**
- * theme.js — Dark / light mode toggle with localStorage persistence.
+ * theme.js — Appearance preference: Auto (follow the system), Light or Dark.
+ *
+ * localStorage['rc-theme'] holds 'light' or 'dark'; a missing key means Auto.
+ * The resolved theme is always written to <html data-theme="light|dark">
+ * (the inline script in index.html does the same before first paint), and the
+ * theme-color meta follows the page background token.
  */
 
 const STORAGE_KEY = 'rc-theme';
+const systemDark = window.matchMedia('(prefers-color-scheme: dark)');
+let sessionPreference = null;   // used only when localStorage is unavailable
 
-const SUN_SVG  = '<circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>';
-const MOON_SVG = '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>';
-
-export function applyTheme(light) {
-  document.body.classList.toggle('light', light);
-  document.getElementById('theme-icon').innerHTML    = light ? MOON_SVG : SUN_SVG;
-  document.getElementById('theme-label').textContent = light ? 'Dark' : 'Light';
+/** @returns {'auto' | 'light' | 'dark'} */
+export function getThemePreference() {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    return saved === 'light' || saved === 'dark' ? saved : 'auto';
+  } catch {
+    return sessionPreference || 'auto';
+  }
 }
 
-export function toggleTheme() {
-  const isLight = !document.body.classList.contains('light');
-  localStorage.setItem(STORAGE_KEY, isLight ? 'light' : 'dark');
-  applyTheme(isLight);
+/** @returns {'light' | 'dark'} the theme currently in effect */
+export function resolvedTheme() {
+  const preference = getThemePreference();
+  return preference === 'auto' ? (systemDark.matches ? 'dark' : 'light') : preference;
+}
+
+function syncThemeColor() {
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (!meta) return;
+  const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+  if (bg) meta.setAttribute('content', bg);
+}
+
+function applyTheme() {
+  const theme = resolvedTheme();
+  const changed = document.documentElement.dataset.theme !== theme;
+  document.documentElement.dataset.theme = theme;
+  syncThemeColor();
+  if (changed) window.dispatchEvent(new CustomEvent('tms-theme', { detail: { theme, preference: getThemePreference() } }));
+}
+
+/** @param {'auto' | 'light' | 'dark'} preference */
+export function setThemePreference(preference) {
+  try {
+    if (preference === 'light' || preference === 'dark') localStorage.setItem(STORAGE_KEY, preference);
+    else localStorage.removeItem(STORAGE_KEY);
+  } catch {
+    sessionPreference = preference;   // storage unavailable: the choice lasts until reload
+  }
+  applyTheme();
 }
 
 export function initTheme() {
-  applyTheme(localStorage.getItem(STORAGE_KEY) === 'light');
+  applyTheme();
+  // Auto follows the system while the app is open.
+  systemDark.addEventListener('change', applyTheme);
+  // Another tab changed the preference.
+  window.addEventListener('storage', event => { if (event.key === STORAGE_KEY || event.key === null) applyTheme(); });
 }

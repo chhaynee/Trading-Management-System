@@ -1,574 +1,828 @@
-/* ── App shell: sidebar + content layout ─────────────── */
-body {
-  padding: 0;
-}
+/* The app shell: sidebar (desktop), tab bar and More sheet (compact shell),
+   the main column and the page toolbar. Glass lives here and only here.
 
-.app-shell {
-  display: grid;
-  grid-template-columns: 1fr 260px;
-  gap: 0;
-  min-height: 100dvh;
-  position: relative;
-  z-index: 1;
-}
+   Desktop (wider than 860px): floating glass sidebar on the left, optionally
+   collapsed to an icon rail (<html data-sidebar="collapsed">).
+   Compact shell (860px and narrower): no sidebar; a floating tab bar with a
+   detached Log-trade button, and the sidebar content as the "More" sheet. */
 
-.app-main {
-  padding: 32px 44px 100px;
-  min-width: 0;
-  max-width: 1400px;
-  margin-left: auto;
-  margin-right: auto;
-  width: 100%;
-}
+@layer layout {
+  /* ── Skip link ───────────────────────────────────────────────────────── */
 
-.app-sidebar {
-  position: sticky;
-  top: 0;
-  height: 100dvh;
-  padding: 24px 20px;
-  background: rgba(0, 0, 0, 0.32);
-  backdrop-filter: blur(22px);
-  -webkit-backdrop-filter: blur(22px);
-  border-left: 1px solid var(--border);
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
-
-body.light .app-sidebar {
-  background: rgba(255, 255, 255, 0.58);
-}
-
-.sidebar-brand {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 4px 8px 18px;
-  border-bottom: 1px solid var(--border);
-}
-.sidebar-brand .gold-dot { width: 9px; height: 9px; }
-.sidebar-brand h1 { font-size: 13px; font-weight: 600; letter-spacing: -0.01em; }
-.sidebar-brand .brand-sub { font-size: 10px; color: var(--hint); letter-spacing: 0.1em; text-transform: uppercase; }
-
-.sidebar-account {
-  padding: 14px 12px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  cursor: pointer;
-  transition: border-color .2s var(--ease);
-}
-.sidebar-account:hover { border-color: var(--gold-dim); }
-.sidebar-account .sa-label { font-size: 9px; color: var(--hint); letter-spacing: 0.1em; text-transform: uppercase; margin-bottom: 4px; }
-.sidebar-account .sa-name { font-size: 13px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sidebar-account .sa-bal  { font-size: 18px; font-weight: 700; color: var(--gold); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; margin-top: 2px; }
-.sidebar-account .sa-delta { font-size: 11px; font-variant-numeric: tabular-nums; margin-top: 2px; }
-.sidebar-account .sa-delta.pos { color: var(--green); }
-.sidebar-account .sa-delta.neg { color: var(--red); }
-
-.sidebar-nav {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  flex: 1;
-}
-
-.nav-item {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  color: var(--muted);
-  cursor: pointer;
-  font-size: 13px;
-  font-weight: 500;
-  letter-spacing: -0.005em;
-  transition: all 0.2s var(--ease);
-  border: 1px solid transparent;
-  background: none;
-  width: 100%;
-  text-align: left;
-  font-family: inherit;
-}
-
-.nav-item svg { opacity: 0.7; transition: opacity 0.2s; }
-.nav-item:hover { color: var(--text); background: var(--surface); }
-.nav-item:hover svg { opacity: 1; }
-
-.nav-item.active {
-  color: var(--gold);
-  background: var(--gold-glow);
-  border-color: rgba(245, 158, 11, 0.18);
-}
-.nav-item.active svg { opacity: 1; }
-
-.nav-section-label {
-  font-size: 9px;
-  color: var(--hint);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  padding: 12px 12px 6px;
-  font-weight: 600;
-}
-
-.sidebar-add {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  width: 100%;
-  padding: 12px;
-  background: linear-gradient(135deg, var(--gold), #D97706);
-  color: #1a1208;
-  border: none;
-  border-radius: 12px;
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.2s var(--ease);
-  box-shadow: 0 6px 18px -8px rgba(245, 158, 11, 0.4);
-}
-.sidebar-add:hover { transform: translateY(-1px); box-shadow: 0 10px 22px -8px rgba(245, 158, 11, 0.55); }
-
-.sidebar-footer {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding-top: 10px;
-  border-top: 1px solid var(--border);
-}
-
-/* ── Page head ──────────────────────────────────────── */
-.page-head {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 24px;
-  margin-bottom: 32px;
-  flex-wrap: wrap;
-}
-.page-eyebrow {
-  font-size: 10px;
-  color: var(--hint);
-  letter-spacing: 0.15em;
-  text-transform: uppercase;
-  font-weight: 600;
-  margin-bottom: 6px;
-}
-.page-title {
-  font-size: 30px;
-  font-weight: 700;
-  letter-spacing: -0.03em;
-  color: var(--text);
-  line-height: 1.1;
-}
-.page-sub {
-  font-size: 13px;
-  color: var(--muted);
-  margin-top: 8px;
-  max-width: 560px;
-}
-
-.back-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 11px;
-  color: var(--muted);
-  background: none;
-  border: none;
-  cursor: pointer;
-  margin-bottom: 10px;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  font-family: inherit;
-}
-.back-link:hover { color: var(--gold); }
-
-/* ── Buttons ────────────────────────────────────────── */
-.btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 9px 16px;
-  border-radius: 10px;
-  font-size: 12.5px;
-  font-weight: 600;
-  letter-spacing: 0.005em;
-  cursor: pointer;
-  border: 1px solid transparent;
-  font-family: inherit;
-  transition: all 0.2s var(--ease);
-  background: none;
-  color: var(--text);
-  white-space: nowrap;
-}
-.btn-primary {
-  background: linear-gradient(135deg, var(--gold), #D97706);
-  color: #1a1208;
-  box-shadow: 0 6px 16px -8px rgba(245, 158, 11, 0.4);
-}
-.btn-primary:hover { transform: translateY(-1px); box-shadow: 0 10px 22px -8px rgba(245, 158, 11, 0.55); }
-.btn-ghost {
-  background: var(--surface);
-  border: 1px solid var(--border2);
-  color: var(--text);
-}
-.btn-ghost:hover { border-color: var(--gold-dim); color: var(--gold); }
-.btn-ghost-danger {
-  background: rgba(248, 113, 113, 0.06);
-  border: 1px solid rgba(248, 113, 113, 0.24);
-  color: var(--red);
-}
-.btn-ghost-danger:hover { background: rgba(248, 113, 113, 0.14); }
-.btn-active {
-  background: var(--gold-glow);
-  border: 1px solid var(--gold-dim);
-  color: var(--gold);
-  cursor: default;
-  opacity: 1;
-}
-.btn-active:disabled { opacity: 1; }
-.btn-active svg { stroke: var(--gold); }
-.btn-sm { padding: 6px 11px; font-size: 11.5px; }
-
-.icon-btn {
-  background: none;
-  border: 1px solid transparent;
-  color: var(--muted);
-  width: 32px; height: 32px;
-  border-radius: 8px;
-  display: inline-flex; align-items: center; justify-content: center;
-  cursor: pointer;
-  transition: all 0.2s var(--ease);
-}
-.icon-btn:hover { background: var(--surface); color: var(--text); border-color: var(--border2); }
-.icon-btn-xs {
-  background: none; border: none;
-  width: 24px; height: 24px;
-  border-radius: 6px;
-  color: var(--hint);
-  cursor: pointer;
-  display: inline-flex; align-items: center; justify-content: center;
-  transition: all 0.15s;
-  margin-left: auto;
-}
-.icon-btn-xs:hover { color: var(--gold); background: var(--gold-glow-soft); }
-
-/* ── Cards / grids ─────────────────────────────────── */
-.card-grid {
-  display: grid;
-  gap: 14px;
-}
-.accounts-grid   { grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); }
-.strategies-grid { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
-
-/* ── Empty state ───────────────────────────────────── */
-.empty-state {
-  padding: 80px 24px;
-  text-align: center;
-  color: var(--muted);
-  background: var(--surface);
-  border: 1px dashed var(--border2);
-  border-radius: 20px;
-}
-.empty-state .empty-illus { color: var(--gold-dim); margin-bottom: 18px; display: flex; justify-content: center; }
-.empty-state h3 { font-size: 18px; color: var(--text); font-weight: 600; margin-bottom: 6px; letter-spacing: -0.01em; }
-.empty-state p  { font-size: 13px; margin-bottom: 18px; max-width: 380px; margin-left: auto; margin-right: auto; }
-
-.empty-inline {
-  padding: 32px 12px; text-align: center;
-  color: var(--muted); font-size: 13px;
-  background: var(--surface); border: 1px dashed var(--border2);
-  border-radius: 14px;
-}
-
-.muted-text { color: var(--muted); font-size: 12px; }
-
-/* ── Chips ─────────────────────────────────────────── */
-.chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
-.mini-chip {
-  display: inline-flex; align-items: center;
-  padding: 3px 8px;
-  border-radius: 999px;
-  font-size: 10.5px;
-  font-weight: 600;
-  color: var(--muted);
-  background: var(--surface);
-  border: 1px solid var(--border2);
-  letter-spacing: 0.02em;
-}
-.mini-chip.tf { color: var(--gold); border-color: rgba(245,158,11,0.3); background: rgba(245,158,11,0.08); }
-.mini-chip.inst { color: var(--blue); border-color: rgba(96,165,250,0.3); background: rgba(96,165,250,0.08); }
-
-.rule-pills { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 10px; }
-.rule-pill {
-  font-size: 10px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  padding: 2px 7px;
-  border-radius: 6px;
-  color: var(--hint);
-  background: rgba(255,255,255,0.04);
-  border: 1px solid var(--border);
-}
-
-.type-badge {
-  display: inline-block;
-  padding: 3px 9px;
-  border-radius: 999px;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  margin-top: 10px;
-  margin-bottom: 10px;
-}
-
-/* ── Toast ─────────────────────────────────────────── */
-.toast {
-  position: fixed;
-  bottom: 28px;
-  left: 50%;
-  transform: translate(-50%, 20px);
-  background: rgba(10, 12, 20, 0.95);
-  border: 1px solid var(--gold-dim);
-  color: var(--text);
-  padding: 10px 18px;
-  border-radius: 999px;
-  font-size: 12.5px;
-  font-weight: 500;
-  letter-spacing: 0.01em;
-  box-shadow: 0 12px 28px -10px rgba(0,0,0,0.5);
-  backdrop-filter: blur(18px);
-  opacity: 0;
-  transition: all 0.3s var(--ease);
-  z-index: 9999;
-  pointer-events: none;
-}
-.toast.show { opacity: 1; transform: translate(-50%, 0); }
-
-/* ── Mobile menu button + backdrop (base: hidden) ─── */
-.mobile-menu-btn {
-  display: none;
-  position: fixed;
-  top: max(14px, env(safe-area-inset-top));
-  left: max(14px, env(safe-area-inset-left));
-  z-index: 102;
-  width: 44px;
-  height: 44px;
-  align-items: center;
-  justify-content: center;
-  background: rgba(0, 0, 0, 0.7);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border: 1px solid var(--border2);
-  border-radius: 10px;
-  color: var(--text);
-  cursor: pointer;
-  transition: border-color 0.2s var(--ease), background 0.2s var(--ease);
-  box-shadow: 0 6px 20px -8px rgba(0, 0, 0, 0.6);
-}
-.mobile-menu-btn:hover,
-.mobile-menu-btn:active { border-color: var(--gold-dim); }
-body.light .mobile-menu-btn { background: rgba(255, 255, 255, 0.8); }
-
-/* Close button base — must be declared BEFORE the mobile @media block so the
-   mobile `display: flex` override wins on source-order (same specificity). */
-.sidebar-close-btn {
-  display: none;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  background: var(--surface);
-  border: 1px solid var(--border2);
-  color: var(--muted);
-  cursor: pointer;
-  transition: all 0.2s;
-  flex-shrink: 0;
-}
-.sidebar-close-btn:hover {
-  color: var(--text);
-  border-color: var(--gold-dim);
-}
-
-.sidebar-backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.55);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
-  z-index: 99;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.3s var(--ease);
-}
-
-/* ── Responsive ────────────────────────────────────── */
-@media (max-width: 1100px) and (min-width: 861px) {
-  .app-shell { grid-template-columns: 1fr 220px; }
-  body.sidebar-collapsed .app-shell { grid-template-columns: 1fr 68px; }
-  .app-main { padding: 28px 28px 80px; }
-}
-@media (max-width: 860px) {
-  .app-shell {
-    grid-template-columns: 1fr;
-    position: static;
-    z-index: auto;
-  }
-
-  .app-sidebar {
+  .skip-link {
     position: fixed;
-    left: 0; top: 0; bottom: 0;
-    right: auto;
-    width: min(320px, 85vw);
-    max-width: none;
-    transform: translateX(-100%);
-    transition: transform 0.28s cubic-bezier(0.32, 0.72, 0, 1);
-    z-index: 100;
-    overflow-y: auto;
-    -webkit-overflow-scrolling: touch;
-    padding: 20px 18px;
-    padding-top: max(20px, env(safe-area-inset-top));
-    padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 20px);
-    padding-left: max(18px, env(safe-area-inset-left));
-    border-left: none;
-    border-right: 1px solid var(--border);
-    background: var(--bg, #07090F);
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-    box-shadow: 12px 0 40px -16px rgba(0, 0, 0, 0.6);
+    top: calc(var(--sp-2) + var(--safe-top));
+    left: calc(var(--sp-2) + var(--safe-left));
+    z-index: var(--z-toast);
+    padding: var(--sp-2) var(--sp-4);
+    border-radius: var(--radius-pill);
+    background: var(--accent);
+    color: var(--text-on-accent);
+    font-size: var(--fs-subhead);
+    font-weight: var(--fw-medium);
+    box-shadow: var(--shadow-2);
+    transform: translateY(-300%);
   }
-  body.light .app-sidebar {
-    background: var(--bg, #f8f8f8);
+
+  .skip-link:focus {
+    transform: none;
   }
-  .app-sidebar.open { transform: translateX(0); }
 
-  .app-main { padding: 60px 16px 80px; }
+  /* ── Shell grid ──────────────────────────────────────────────────────── */
 
-  .mobile-menu-btn { display: inline-flex; }
-
-  .sidebar-backdrop {
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
+  .app-shell {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    min-height: 100dvh;
   }
-  .sidebar-backdrop.open { opacity: 1; pointer-events: auto; }
 
-  /* Close button visible on mobile */
-  .sidebar-close-btn { display: flex; }
-
-  /* Bigger touch targets on mobile */
-  .nav-item { padding: 14px 16px; font-size: 15px; gap: 14px; }
-  .nav-item svg { width: 20px; height: 20px; }
-  .sidebar-add { padding: 16px; font-size: 15px; }
-  .sidebar-account { padding: 16px 14px; }
-  .sidebar-account .sa-name { font-size: 15px; }
-  .sidebar-account .sa-bal { font-size: 22px; }
-
-  /* Hide collapse toggle on mobile */
-  .sidebar-collapse-btn { display: none !important; }
-}
-@media (max-width: 480px) {
-  .app-main { padding: 56px 12px 72px; }
-  .page-title { font-size: 24px; }
-  .page-head { margin-bottom: 20px; gap: 16px; }
-}
-
-
-/* ── Sidebar collapse (desktop) ─────────────────── */
-.sidebar-collapse-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
-  background: none;
-  border: 1px solid transparent;
-  color: var(--hint);
-  cursor: pointer;
-  transition: all 0.2s;
-  margin-left: auto;
-  flex-shrink: 0;
-}
-.sidebar-collapse-btn:hover {
-  color: var(--text);
-  background: var(--surface);
-  border-color: var(--border2);
-}
-.sidebar-collapse-btn svg {
-  transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-/* (.sidebar-close-btn base rule is declared further up, BEFORE the mobile @media block.) */
-
-/* Collapsed state (desktop only — ignored below 860px) */
-@media (min-width: 861px) {
-  body.sidebar-collapsed .app-shell {
-    grid-template-columns: 1fr 68px;
+  .app-main {
+    min-width: 0;
+    padding-right: var(--safe-right);
+    /* The toolbar's glass bleeds sideways to the edges of this column. */
+    overflow-x: clip;
   }
-  body.sidebar-collapsed .app-sidebar {
-    padding: 24px 10px;
-    align-items: center;
-    overflow: hidden;
+
+  .app-main:focus {
+    outline: none;
   }
-  body.sidebar-collapsed .sidebar-brand .brand-sub,
-  body.sidebar-collapsed .sidebar-brand h1,
-  body.sidebar-collapsed .sidebar-account .sa-label,
-  body.sidebar-collapsed .sidebar-account .sa-name,
-  body.sidebar-collapsed .sidebar-account .sa-delta,
-  body.sidebar-collapsed .nav-item span,
-  body.sidebar-collapsed .sidebar-add span,
-  body.sidebar-collapsed #sidebar-add-label,
-  body.sidebar-collapsed .nav-section-label,
-  body.sidebar-collapsed .theme-toggle span,
-  body.sidebar-collapsed #sidebar-data span {
+
+  .app-page {
     display: none;
   }
-  body.sidebar-collapsed .sidebar-brand {
-    justify-content: center;
-    padding: 4px 0 18px;
+
+  .app-page.active {
+    display: block;
+    max-width: calc(var(--content-max) + 2 * var(--gutter));
+    margin-inline: auto;
+    padding: 0 var(--gutter) var(--sp-12);
   }
-  body.sidebar-collapsed .sidebar-account {
-    padding: 10px 8px;
-    text-align: center;
-  }
-  body.sidebar-collapsed .sidebar-account .sa-bal {
-    font-size: 13px;
-  }
-  body.sidebar-collapsed .nav-item {
-    justify-content: center;
+
+  /* ── Sidebar: floating glass panel ───────────────────────────────────── */
+
+  .app-sidebar {
+    position: sticky;
+    top: calc(var(--sp-2) + var(--safe-top));
+    z-index: var(--z-sidebar);
+    align-self: start;
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-3);
+    width: var(--sidebar-w);
+    height: calc(100dvh - 2 * var(--sp-2) - var(--safe-top) - var(--safe-bottom));
+    margin: calc(var(--sp-2) + var(--safe-top)) 0 calc(var(--sp-2) + var(--safe-bottom)) calc(var(--sp-2) + var(--safe-left));
     padding: 10px;
-    gap: 0;
-    font-size: 0;
-    overflow: hidden;
+    border-radius: var(--radius-xl);
+    background: var(--glass-thin);
+    -webkit-backdrop-filter: var(--glass-filter);
+    backdrop-filter: var(--glass-filter);
+    box-shadow: var(--glass-edge), var(--shadow-2);
   }
-  body.sidebar-collapsed .nav-item svg {
-    flex-shrink: 0;
-  }
-  body.sidebar-collapsed .sidebar-add {
-    padding: 10px;
-    gap: 0;
-    font-size: 0;
-    overflow: hidden;
-  }
-  body.sidebar-collapsed #sidebar-data {
-    justify-content: center;
-    gap: 0;
-  }
-  body.sidebar-collapsed .sidebar-footer {
+
+  .sidebar-head {
+    display: flex;
     align-items: center;
+    gap: var(--sp-2);
+    min-height: 32px;
+    padding-left: var(--sp-2);
   }
-  body.sidebar-collapsed .theme-toggle {
+
+  .sidebar-brand {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    min-width: 0;
+    margin-right: auto;
+  }
+
+  .app-icon {
+    display: block;
+  }
+
+  .app-icon-stop-1 { stop-color: var(--brand-gold-1); }
+  .app-icon-stop-2 { stop-color: var(--brand-gold-2); }
+  .app-icon-glyph { stroke: var(--text-on-accent); }
+
+  .sidebar-wordmark {
+    font-size: var(--fs-headline);
+    font-weight: var(--fw-semibold);
+    letter-spacing: var(--tracking-tight);
+    color: var(--text);
+  }
+
+  /* Icon-only buttons in the shell (collapse, close, settings). */
+  .sidebar-icon-btn {
+    flex: none;
+    display: inline-grid;
+    place-items: center;
+    width: var(--control-h);
+    height: var(--control-h);
+    border-radius: 50%;
+    color: var(--text-2);
+    transition: background-color var(--dur-1) var(--ease);
+  }
+
+  .sidebar-icon-btn:hover {
+    background: var(--fill-3);
+  }
+
+  .sidebar-close-btn {
+    display: none;
+  }
+
+  /* Account switcher: one block for "which account" and "how is it doing". */
+  .account-switcher {
+    display: grid;
+    gap: 2px;
+    padding: var(--sp-2) var(--sp-3) 10px;
+    border-radius: var(--radius-md);
+    background: var(--surface);
+    outline: 0.5px solid var(--border);
+  }
+
+  .account-switcher-control {
+    position: relative;
+    display: flex;
+    min-width: 0;
+  }
+
+  .account-switcher-avatar {
+    display: none;
+  }
+
+  /* A native select dressed as a pop-up button: the label with chevrons at the end. */
+  .account-switcher-select {
+    appearance: none;
+    flex: 1;
+    min-width: 0;
+    width: 100%;
+    height: max(26px, var(--hit));
+    padding: 0 18px 0 0;
+    border: 0;
+    border-radius: var(--radius-xs);
+    background: var(--select-chevron) no-repeat right 1px center;
+    color: var(--text);
+    font-size: var(--fs-subhead);
+    font-weight: var(--fw-semibold);
+    text-overflow: ellipsis;
+    cursor: pointer;
+  }
+
+  .account-switcher-select:disabled {
+    color: var(--text-2);
+    font-weight: var(--fw-regular);
+    cursor: default;
+  }
+
+  .account-switcher-figures {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 var(--sp-2);
+  }
+
+  .account-switcher-balance {
+    font-size: var(--fs-title-3);
+    font-weight: var(--fw-semibold);
+    letter-spacing: var(--tracking-tight);
+    color: var(--text);
+  }
+
+  .account-switcher-delta {
+    font-size: var(--fs-footnote);
+    font-weight: var(--fw-medium);
+  }
+
+  /* Log trade: the one accent button in the shell. */
+  .sidebar-log {
+    display: flex;
+    align-items: center;
     justify-content: center;
-    gap: 0;
+    gap: 6px;
+    flex: none;
+    width: 100%;
+    height: var(--control-h);
+    border-radius: var(--radius-pill);
+    background: var(--accent);
+    color: var(--text-on-accent);
+    font-size: var(--fs-subhead);
+    font-weight: var(--fw-medium);
+    transition: background-color var(--dur-1) var(--ease), transform var(--dur-1) var(--ease);
   }
-  body.sidebar-collapsed .sidebar-collapse-btn svg {
-    transform: rotate(180deg);
+
+  .sidebar-log:hover { background: var(--accent-hover); }
+  .sidebar-log:active { background: var(--accent-press); transform: scale(0.97); }
+
+  .sidebar-nav {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-4);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    /* Room for the focus ring, which the scroll container would otherwise clip. */
+    margin: -3px;
+    padding: 3px;
+  }
+
+  .nav-group {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+
+  .nav-heading {
+    padding: 0 var(--sp-2) var(--sp-1);
+    font-size: var(--fs-footnote);
+    font-weight: var(--fw-semibold);
+    line-height: var(--lh-normal);
+    letter-spacing: 0;
+    color: var(--text-3);
+  }
+
+  .nav-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-width: 0;
+    min-height: 32px;
+    padding: 0 var(--sp-2);
+    border-radius: var(--radius-sm);
+    color: var(--text);
+    font-size: var(--fs-subhead);
+    font-weight: var(--fw-regular);
+    transition: background-color var(--dur-1) var(--ease);
+  }
+
+  .nav-item svg {
+    color: var(--text-2);
+  }
+
+  .nav-item:hover {
+    background: var(--fill-4);
+  }
+
+  .nav-item.active {
+    background: var(--fill-2);
+    font-weight: var(--fw-semibold);
+  }
+
+  .nav-item.active svg {
+    color: var(--accent-text);
+  }
+
+  .nav-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .sidebar-foot {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding-top: var(--sp-2);
+    border-top: 0.5px solid var(--separator);
+  }
+
+  /* Save / connection status: a dot and a few calm words. */
+  .status-line {
+    display: grid;
+    grid-template-columns: 18px minmax(0, 1fr);
+    column-gap: 10px;
+    align-items: center;
+    padding: var(--sp-1) var(--sp-2);
+  }
+
+  .status-line-dot {
+    justify-self: center;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--gray);
+  }
+
+  .status-line[data-state="saved"] .status-line-dot { background: var(--green); }
+  .status-line[data-state="error"] .status-line-dot,
+  .status-line[data-state="offline"] .status-line-dot { background: var(--red); }
+
+  .status-text {
+    font-size: var(--fs-footnote);
+    font-weight: var(--fw-medium);
+    color: var(--text-2);
+  }
+
+  .status-line[data-state="error"] .status-text,
+  .status-line[data-state="offline"] .status-text {
+    color: var(--red-text);
+  }
+
+  .status-meta {
+    grid-column: 2;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--fs-caption);
+    color: var(--text-3);
+  }
+
+  .sidebar-foot-row {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-1);
+  }
+
+  .sidebar-foot-row .nav-item {
+    flex: 1;
+  }
+
+  /* ── Settings: Appearance and Density ────────────────────────────────── */
+
+  /* Inline presentation (the More sheet, and browsers without the Popover API):
+     these declarations also undo the browser's default popover box. */
+  .settings-panel {
+    position: static;
+    inset: auto;
+    display: grid;
+    gap: var(--sp-3);
+    width: auto;
+    height: auto;
+    margin: 0;
+    padding: var(--sp-3) var(--sp-2) var(--sp-1);
+    border: 0;
+    background: none;
+    color: inherit;
+    overflow: visible;
+  }
+
+  .settings-group {
+    display: grid;
+    gap: 6px;
+  }
+
+  .settings-label {
+    font-size: var(--fs-footnote);
+    font-weight: var(--fw-medium);
+    color: var(--text-2);
+  }
+
+  @supports selector(:popover-open) {
+    @media (min-width: 861px) {
+      /* Desktop: a glass popover above the settings button. */
+      .settings-panel {
+        position: fixed;
+        inset: auto auto calc(60px + var(--safe-bottom)) calc(var(--sp-4) + var(--safe-left));
+        z-index: var(--z-popover);
+        width: max-content;
+        min-width: 232px;
+        padding: var(--sp-4);
+        border-radius: var(--radius-md);
+        background: var(--glass-thick);
+        -webkit-backdrop-filter: var(--glass-filter);
+        backdrop-filter: var(--glass-filter);
+        box-shadow: var(--glass-edge), var(--shadow-2);
+        color: var(--text);
+      }
+
+      .settings-panel:not(:popover-open) {
+        display: none;
+      }
+    }
+  }
+
+  /* Tether the popover to its button where anchor positioning exists; the
+     fixed corner above is the fallback everywhere else. */
+  @supports selector(:popover-open) and (position-area: block-start) {
+    @media (min-width: 861px) {
+      .settings-panel {
+        inset: auto;
+        margin: var(--sp-2) 0;
+        position-area: block-start span-inline-start;
+        position-try-fallbacks: flip-inline;
+      }
+    }
+  }
+
+  @supports not selector(:popover-open) {
+    .sidebar-settings-btn {
+      display: none;
+    }
+  }
+
+  /* ── Sidebar collapsed to an icon rail (desktop only) ────────────────── */
+
+  @media (min-width: 861px) {
+    :root[data-sidebar="collapsed"] .app-sidebar {
+      width: 56px;
+      align-items: center;
+    }
+
+    :root[data-sidebar="collapsed"] .sidebar-head {
+      flex-direction: column;
+      padding-left: 0;
+    }
+
+    :root[data-sidebar="collapsed"] .sidebar-brand {
+      margin-right: 0;
+    }
+
+    :root[data-sidebar="collapsed"] .sidebar-wordmark,
+    :root[data-sidebar="collapsed"] .nav-heading,
+    :root[data-sidebar="collapsed"] .status-meta,
+    :root[data-sidebar="collapsed"] .account-switcher-figures {
+      display: none;
+    }
+
+    /* Labels stay in the accessibility tree; the tooltip (title) shows them. */
+    :root[data-sidebar="collapsed"] .nav-label,
+    :root[data-sidebar="collapsed"] .status-text {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
+    :root[data-sidebar="collapsed"] .account-switcher {
+      padding: 0;
+      background: none;
+      outline: 0;
+    }
+
+    /* The account becomes a round initials button; the select sits invisibly on top of it. */
+    :root[data-sidebar="collapsed"] .account-switcher-control {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      background: var(--fill-2);
+    }
+
+    :root[data-sidebar="collapsed"] .account-switcher-control:focus-within {
+      outline: 2px solid var(--focus);
+      outline-offset: 2px;
+    }
+
+    :root[data-sidebar="collapsed"] .account-switcher-avatar {
+      display: grid;
+      place-items: center;
+      width: 100%;
+      height: 100%;
+      font-size: var(--fs-footnote);
+      font-weight: var(--fw-semibold);
+      color: var(--text-2);
+    }
+
+    :root[data-sidebar="collapsed"] .account-switcher-select {
+      position: absolute;
+      inset: 0;
+      height: 100%;
+      opacity: 0;
+    }
+
+    :root[data-sidebar="collapsed"] .sidebar-log {
+      width: 36px;
+      height: 36px;
+    }
+
+    :root[data-sidebar="collapsed"] .sidebar-nav {
+      gap: var(--sp-2);
+    }
+
+    :root[data-sidebar="collapsed"] .nav-group + .nav-group {
+      padding-top: var(--sp-2);
+      border-top: 0.5px solid var(--separator);
+    }
+
+    :root[data-sidebar="collapsed"] .nav-item {
+      justify-content: center;
+      width: 36px;
+      min-height: 36px;
+      padding: 0;
+    }
+
+    :root[data-sidebar="collapsed"] .sidebar-foot,
+    :root[data-sidebar="collapsed"] .sidebar-foot-row {
+      flex-direction: column;
+      align-items: center;
+    }
+
+    :root[data-sidebar="collapsed"] .status-line {
+      grid-template-columns: 36px;
+      min-height: 24px;
+      padding: 0;
+    }
+  }
+
+  /* ── Page toolbar ────────────────────────────────────────────────────── */
+
+  .page-head {
+    position: sticky;
+    top: 0;
+    z-index: var(--z-toolbar);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-2) var(--sp-4);
+    min-height: var(--toolbar-h);
+    margin-bottom: var(--sp-5);
+    padding: var(--sp-2) 0;
+  }
+
+  /* The glass sits on a pseudo-element so it can run the full width of the
+     main column while the title and actions stay on the content grid. */
+  .page-head::before {
+    content: "";
+    position: absolute;
+    inset: 0 -100vw;
+    z-index: -1;
+    background: var(--glass-thin);
+    -webkit-backdrop-filter: var(--glass-filter);
+    backdrop-filter: var(--glass-filter);
+    border-bottom: 0.5px solid var(--separator);
+  }
+
+  .page-head > :first-child {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+
+  .page-title {
+    font-size: var(--fs-page-title);
+    font-weight: var(--fw-bold);
+    line-height: var(--lh-tight);
+    letter-spacing: var(--tracking-tight);
+    color: var(--text);
+  }
+
+  .page-sub {
+    margin-top: 2px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--fs-subhead);
+    color: var(--text-2);
+  }
+
+  .page-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--sp-2);
+    margin-left: auto;
+  }
+
+  /* ── Filter bar: the row of filters directly under the toolbar ───────── */
+
+  .filter-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: var(--sp-2) var(--sp-3);
+    margin-bottom: var(--sp-5);
+  }
+
+  .filter-bar > .search-field {
+    flex: 1 1 220px;
+    max-width: 320px;
+  }
+
+  /* ── Connection banner: top of the main column ───────────────────────── */
+
+  .connection-banner {
+    max-width: var(--content-max);
+    margin: var(--sp-3) max(var(--gutter), calc((100% - var(--content-max)) / 2)) var(--sp-2);
+  }
+
+  .connection-banner .banner-body {
+    flex: 1 1 260px;
+    min-width: 0;
+  }
+
+  .connection-banner .banner-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-2);
+  }
+
+  /* Without backdrop-filter the glass would let content show through unblurred:
+     use the solid material so the chrome stays readable. */
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .app-sidebar,
+    .page-head::before,
+    .tabbar {
+      background: var(--glass-solid);
+    }
+  }
+
+  /* ── Compact-shell pieces are hidden on desktop ──────────────────────── */
+
+  .sidebar-backdrop,
+  .tabbar-dock {
+    display: none;
+  }
+
+  /* Touch: sidebar rows grow to list-row height. */
+  @media (pointer: coarse) {
+    .nav-item {
+      min-height: var(--row-h);
+    }
+  }
+
+  /* ── Compact shell: tab bar + More sheet ─────────────────────────────── */
+
+  @media (max-width: 860px) {
+    .app-shell {
+      display: block;
+    }
+
+    .app-main {
+      padding-left: var(--safe-left);
+    }
+
+    /* Nothing hides under the floating tab bar. */
+    .app-page.active {
+      padding-bottom: calc(var(--tabbar-h) + var(--safe-bottom) + var(--sp-10));
+    }
+
+    .page-head {
+      min-height: calc(var(--toolbar-h) + var(--safe-top));
+      padding-top: calc(var(--sp-2) + var(--safe-top));
+      margin-bottom: var(--sp-4);
+    }
+
+    .connection-banner {
+      margin-top: calc(var(--sp-3) + var(--safe-top));
+    }
+
+    /* Tab bar */
+    .tabbar-dock {
+      position: fixed;
+      left: calc(var(--sp-3) + var(--safe-left));
+      right: calc(var(--sp-3) + var(--safe-right));
+      bottom: max(var(--sp-3), calc(var(--safe-bottom) - var(--sp-2)));
+      z-index: var(--z-tabbar);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: var(--sp-2);
+      pointer-events: none;
+    }
+
+    .tabbar {
+      flex: 1 1 auto;
+      display: flex;
+      gap: 2px;
+      min-width: 0;
+      max-width: 420px;
+      height: var(--tabbar-h);
+      padding: var(--sp-1);
+      border-radius: var(--radius-xl);
+      background: var(--glass-thin);
+      -webkit-backdrop-filter: var(--glass-filter);
+      backdrop-filter: var(--glass-filter);
+      box-shadow: var(--glass-edge), var(--shadow-2);
+      pointer-events: auto;
+    }
+
+    .tab {
+      flex: 1 1 auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 1px;
+      min-width: 0;
+      padding: 0 var(--sp-1);
+      border-radius: calc(var(--radius-xl) - var(--sp-1));
+      color: var(--text-2);
+      transition: background-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
+    }
+
+    .tab.active {
+      background: var(--fill-2);
+      color: var(--accent-text);
+    }
+
+    .tab-label {
+      font-size: var(--fs-caption);
+      font-weight: var(--fw-medium);
+      line-height: var(--lh-tight);
+      white-space: nowrap;
+    }
+
+    .tabbar-add {
+      flex: none;
+      display: grid;
+      place-items: center;
+      width: var(--tabbar-h);
+      height: var(--tabbar-h);
+      border-radius: 50%;
+      background: var(--accent);
+      color: var(--text-on-accent);
+      box-shadow: var(--shadow-2);
+      pointer-events: auto;
+      transition: background-color var(--dur-1) var(--ease), transform var(--dur-1) var(--ease);
+    }
+
+    .tabbar-add:active {
+      background: var(--accent-press);
+      transform: scale(0.96);
+    }
+
+    /* The sidebar becomes the More sheet, docked to the bottom. */
+    .sidebar-backdrop {
+      display: block;
+      position: fixed;
+      inset: 0;
+      z-index: var(--z-sheet);
+      background: var(--scrim);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity var(--dur-3) var(--ease);
+    }
+
+    .sidebar-backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .app-sidebar {
+      position: fixed;
+      inset: auto 0 0;
+      z-index: calc(var(--z-sheet) + 1);
+      width: auto;
+      max-width: 560px;
+      height: auto;
+      max-height: 88dvh;
+      margin: 0 auto;
+      padding: var(--sp-2) calc(var(--sp-4) + var(--safe-right)) calc(var(--sp-4) + var(--safe-bottom)) calc(var(--sp-4) + var(--safe-left));
+      border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+      background: var(--surface-raised);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+      box-shadow: var(--shadow-3);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      transform: translateY(100%);
+      visibility: hidden;
+      transition: transform var(--dur-3) var(--ease-sheet), visibility 0s linear var(--dur-3);
+    }
+
+    .app-sidebar.open {
+      transform: none;
+      visibility: visible;
+      transition-delay: 0s;
+    }
+
+    /* Grabber */
+    .app-sidebar::before {
+      content: "";
+      flex: none;
+      align-self: center;
+      width: 36px;
+      height: 5px;
+      border-radius: var(--radius-pill);
+      background: var(--fill-1);
+    }
+
+    .sidebar-head {
+      min-height: var(--control-h);
+      padding-left: var(--sp-1);
+    }
+
+    .sidebar-close-btn {
+      display: inline-grid;
+    }
+
+    /* Destinations with a tab, the desktop-only controls and Log trade (the
+       round button next to the tab bar) are not repeated in the sheet. */
+    .app-sidebar [data-tabbed],
+    .sidebar-collapse-btn,
+    .sidebar-settings-btn,
+    .sidebar-log,
+    .settings-group[data-setting="density"] {
+      display: none;
+    }
+
+    .account-switcher {
+      background: var(--fill-4);
+      outline: 0;
+    }
+
+    .sidebar-nav {
+      flex: none;
+      overflow: visible;
+    }
+
+    .nav-item {
+      min-height: var(--row-h);
+      font-size: var(--fs-body);
+    }
   }
 }

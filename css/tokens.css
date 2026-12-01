@@ -1,0 +1,435 @@
+/* ==========================================================================
+   TMS design tokens: the single source of colour, type, spacing and motion.
+
+   Look: Apple-style (macOS / iOS). Light is the base theme. Dark applies when
+   <html data-theme="dark"> (js/theme.js resolves "Auto" to the system setting
+   and always writes data-theme, so no media query is needed here).
+
+   Rules every stylesheet follows:
+   1. Data (numbers, tables, charts, forms) sits on an OPAQUE surface.
+      Glass materials (--glass-*) are for navigation and short-lived overlays.
+   2. Text uses --text / --text-2 / --text-3 and the *-text inks. They meet
+      WCAG 2.2 AA (4.5:1) on --bg and --surface. Vivid colours (--green,
+      --red ...) are for fills, icons and marks, never for text.
+   3. No literal colours outside this file. Derive tints with the *-soft
+      tokens or color-mix().
+   4. Every stylesheet wraps its rules in one of the cascade layers below, so
+      a page rule always beats a component rule without specificity fights.
+      Unlayered CSS would beat everything: don't write any.
+
+   Breakpoints (media queries can't read variables, so they are fixed here):
+     max-width: 860px   compact shell: tab bar replaces the sidebar, sheets dock
+     max-width: 640px   phone: single-column content
+     pointer: coarse    touch sizing (44px targets, iOS type scale)
+
+   tests/design-tokens.test.mjs checks the contrast pairs. Keep the values it
+   reads as plain #RRGGBB or rgb(R G B / A).
+   ========================================================================== */
+
+@layer reset, tokens, base, layout, components, pages, overrides;
+
+@layer tokens {
+  :root {
+    color-scheme: light;
+
+    /* ── Surfaces (opaque) ─────────────────────────────────────────────── */
+    --bg: #F2F2F7;              /* window background */
+    --surface: #FFFFFF;         /* cards, tables, list groups */
+    --surface-2: #F2F2F7;       /* wells inside a surface: table header, nested group */
+    --surface-raised: #FFFFFF;  /* sheets, popovers, menus */
+    --field: #FFFFFF;           /* text inputs and selects */
+
+    /* ── Fills (translucent greys for controls; sit on any surface) ────── */
+    --fill-1: rgb(120 120 128 / 0.24);  /* pressed, slider track */
+    --fill-2: rgb(120 120 128 / 0.16);  /* default button, segmented track */
+    --fill-3: rgb(118 118 128 / 0.12);  /* hover on quiet controls */
+    --fill-4: rgb(116 116 128 / 0.08);  /* row hover, zebra */
+
+    /* ── Text ──────────────────────────────────────────────────────────── */
+    --text: #1D1D1F;
+    --text-2: #515154;
+    --text-3: #69696E;          /* captions and placeholders; on --bg / --surface only */
+    --text-disabled: rgb(60 60 67 / 0.38);
+    --text-on-accent: #FFFFFF;
+
+    /* ── Lines ─────────────────────────────────────────────────────────── */
+    --separator: rgb(60 60 67 / 0.16);  /* hairlines between rows */
+    --border: rgb(60 60 67 / 0.10);     /* decorative card outline */
+    --control-border: #86868B;          /* input / checkbox boundary, 3:1 */
+    --thumb: #FFFFFF;                   /* selected segment of a segmented control */
+    --knob: #FFFFFF;                    /* switch and slider knob */
+
+    /* ── Accent ────────────────────────────────────────────────────────── */
+    --accent: #0071E3;          /* filled controls; white text is 4.7:1 */
+    --accent-hover: #0068D1;
+    --accent-press: #005BB8;
+    --accent-text: #0060BF;     /* links, tinted buttons */
+    --accent-soft: rgb(0 113 227 / 0.12);
+    --focus: #0071E3;
+    --danger-fill: #D70015;     /* destructive filled buttons; white text is 5.4:1 */
+
+    /* ── System colours: vivid (fills, icons, marks; 3:1 on --surface) ─── */
+    --blue: #007AFF;
+    --green: #28A745;
+    --red: #FF3B30;
+    --orange: #DB7600;
+    --yellow: #BF8600;
+    --teal: #1D98AE;
+    --indigo: #5856D6;
+    --purple: #AF52DE;
+    --pink: #FF2D55;
+    --gray: #8E8E93;
+
+    /* ── System colours: text inks (4.5:1 on --bg, --surface and *-soft) ── */
+    --blue-text: #0060BF;
+    --green-text: #167330;
+    --red-text: #C9001A;
+    --orange-text: #A34A00;
+    --yellow-text: #7A5B00;
+    --teal-text: #006E82;
+    --indigo-text: #4B49C9;
+    --purple-text: #7F3DA1;
+    --pink-text: #C20D40;
+    --gray-text: #515154;
+
+    /* ── System colours: soft tints (badge and banner backgrounds) ─────── */
+    --blue-soft: rgb(0 122 255 / 0.12);
+    --green-soft: rgb(40 167 69 / 0.14);
+    --red-soft: rgb(255 59 48 / 0.12);
+    --orange-soft: rgb(219 118 0 / 0.14);
+    --yellow-soft: rgb(191 134 0 / 0.16);
+    --teal-soft: rgb(29 152 174 / 0.14);
+    --indigo-soft: rgb(88 86 214 / 0.12);
+    --purple-soft: rgb(175 82 222 / 0.12);
+    --pink-soft: rgb(255 45 85 / 0.12);
+    --gray-soft: rgb(120 120 128 / 0.14);
+
+    /* ── Trading semantics ─────────────────────────────────────────────── */
+    --profit: var(--green-text);
+    --loss: var(--red-text);
+    --profit-fill: var(--green);
+    --loss-fill: var(--red);
+    --profit-soft: var(--green-soft);
+    --loss-soft: var(--red-soft);
+
+    /* ── Charts ────────────────────────────────────────────────────────────
+       --cat-1..8: categorical, FIXED order (blue, green, purple, orange, teal,
+       pink, indigo, yellow). Validated with the dataviz palette validator for
+       both themes (lightness band, chroma, colour-blind separation of
+       neighbours, contrast). Assign in order; never cycle or reorder.
+       --chart-pos / --chart-neg: profit and loss fills. Red and green are NOT
+       separable for colour-blind readers: always add a sign, a direction
+       (above/below the zero line) or a word.
+       --status-*: the risk ladder. Neighbouring steps are close in colour by
+       nature, so a state always shows its label and an icon as well. */
+    --chart-pos: #28A745;
+    --chart-neg: #FF3B30;
+    --chart-neutral: #8E8E93;
+    --chart-pos-soft-1: rgb(40 167 69 / 0.10);
+    --chart-pos-soft-2: rgb(40 167 69 / 0.18);
+    --chart-pos-soft-3: rgb(40 167 69 / 0.28);
+    --chart-neg-soft-1: rgb(255 59 48 / 0.09);
+    --chart-neg-soft-2: rgb(255 59 48 / 0.16);
+    --chart-neg-soft-3: rgb(255 59 48 / 0.25);
+    --status-safe: #28A745;
+    --status-caution: #B08D00;
+    --status-warning: #E85D04;
+    --status-serious: #C9001A;
+    --status-critical: #C9001A;
+    --cat-1: #007AFF;
+    --cat-2: #28A745;
+    --cat-3: #AF52DE;
+    --cat-4: #DB7600;
+    --cat-5: #1D98AE;
+    --cat-6: #FF2D55;
+    --cat-7: #5856D6;
+    --cat-8: #BF8600;
+    --chart-grid: rgb(60 60 67 / 0.12);
+    --chart-axis: rgb(60 60 67 / 0.30);
+    --chart-label: #69696E;
+    --chart-crosshair: #86868B;
+
+    /* ── Control glyphs (data URIs can't read variables, so one per theme) ─ */
+    --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='14' viewBox='0 0 10 14' fill='none' stroke='%23515154' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 5l3-3 3 3M2 9l3 3 3-3'/%3E%3C/svg%3E");
+
+    /* ── Brand mark (the one gold thing: app icon only) ────────────────── */
+    --brand-gold-1: #F7C948;
+    --brand-gold-2: #D4950A;
+
+    /* ── Glass materials (navigation and overlays ONLY) ────────────────── */
+    --glass-thin: rgb(246 246 248 / 0.72);    /* toolbar, tab bar, sidebar */
+    --glass-thick: rgb(252 252 253 / 0.88);   /* popovers, menus, toasts */
+    --glass-filter: saturate(180%) blur(22px);
+    --glass-edge: inset 0 0 0 0.5px rgb(255 255 255 / 0.60), inset 0 1px 0 rgb(255 255 255 / 0.70);
+    --glass-solid: #F6F6F8;                   /* fallback without backdrop-filter / reduced transparency */
+    --scrim: rgb(0 0 0 / 0.30);               /* behind sheets and dialogs */
+    --scrim-strong: rgb(0 0 0 / 0.90);        /* behind the image lightbox (both themes) */
+
+    /* ── Elevation (floating layers only; cards are flat) ──────────────── */
+    --shadow-1: 0 1px 2px rgb(0 0 0 / 0.06), 0 0 0 0.5px rgb(0 0 0 / 0.06);
+    --shadow-2: 0 6px 20px rgb(0 0 0 / 0.10), 0 0 0 0.5px rgb(0 0 0 / 0.08);
+    --shadow-3: 0 20px 60px rgb(0 0 0 / 0.22), 0 0 0 0.5px rgb(0 0 0 / 0.10);
+
+    /* ── Type ──────────────────────────────────────────────────────────── */
+    --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+
+    --fs-caption: 11px;      /* table headers, tab labels */
+    --fs-footnote: 12px;     /* helper text, badges */
+    --fs-subhead: 13px;      /* secondary rows, control labels */
+    --fs-body: 14px;         /* default */
+    --fs-headline: 15px;     /* card titles (semibold) */
+    --fs-title-3: 17px;      /* toolbar title, sheet title */
+    --fs-title-2: 20px;      /* section titles */
+    --fs-title-1: 24px;      /* large figures */
+    --fs-page-title: 22px;   /* the title in the page toolbar */
+    --fs-large-title: 30px;  /* hero figures */
+
+    --lh-tight: 1.2;
+    --lh-normal: 1.45;
+    --tracking-tight: -0.02em;   /* titles and large figures */
+
+    --fw-regular: 400;
+    --fw-medium: 500;
+    --fw-semibold: 600;
+    --fw-bold: 700;
+
+    /* ── Space (4px base) ──────────────────────────────────────────────── */
+    --sp-1: 4px;
+    --sp-2: 8px;
+    --sp-3: 12px;
+    --sp-4: 16px;
+    --sp-5: 20px;
+    --sp-6: 24px;
+    --sp-8: 32px;
+    --sp-10: 40px;
+    --sp-12: 48px;
+
+    /* ── Shape (concentric: inner radius = outer radius - padding) ─────── */
+    --radius-xs: 6px;      /* tags, table cell highlights */
+    --radius-sm: 8px;      /* inputs, sidebar rows, menu items */
+    --radius-md: 12px;     /* small cards, wells, thumbnails */
+    --radius-lg: 16px;     /* cards */
+    --radius-xl: 22px;     /* sheets, sidebar panel, tab bar */
+    --radius-pill: 999px;  /* buttons, chips, segmented controls, search */
+
+    /* ── Controls ──────────────────────────────────────────────────────── */
+    --control-h: 32px;
+    --control-h-sm: 26px;
+    --control-h-lg: 40px;
+    --row-h: 40px;         /* list and table rows */
+    --hit: 24px;           /* minimum pointer target (WCAG 2.5.8) */
+
+    /* ── Layout ────────────────────────────────────────────────────────── */
+    --sidebar-w: 252px;
+    --toolbar-h: 56px;
+    --tabbar-h: 60px;
+    --content-max: 1280px;
+    --gutter: 28px;        /* page side padding */
+    --card-pad: 20px;
+    --gap: 16px;           /* default gap between cards */
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --safe-left: env(safe-area-inset-left, 0px);
+    --safe-right: env(safe-area-inset-right, 0px);
+
+    /* ── Layers ────────────────────────────────────────────────────────── */
+    --z-sticky: 10;        /* sticky table headers inside content */
+    --z-toolbar: 20;
+    --z-sidebar: 30;
+    --z-tabbar: 40;
+    --z-banner: 50;
+    --z-sheet: 100;        /* sheets and form panels (with their scrim) */
+    --z-popover: 110;
+    --z-alert: 120;        /* confirm dialogs sit above sheets */
+    --z-lightbox: 130;
+    --z-toast: 140;
+
+    /* ── Motion ────────────────────────────────────────────────────────── */
+    --ease: cubic-bezier(0.25, 0.1, 0.25, 1);
+    --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+    --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);   /* iOS sheet curve */
+    --dur-1: 120ms;        /* hover, press */
+    --dur-2: 200ms;        /* toggles, popovers */
+    --dur-3: 360ms;        /* sheets, drawers */
+  }
+
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+
+    --bg: #1C1C1E;
+    --surface: #2C2C2E;
+    --surface-2: #3A3A3C;
+    --surface-raised: #2C2C2E;
+    --field: #3A3A3C;
+
+    --fill-1: rgb(120 120 128 / 0.44);
+    --fill-2: rgb(120 120 128 / 0.32);
+    --fill-3: rgb(118 118 128 / 0.24);
+    --fill-4: rgb(118 118 128 / 0.14);
+
+    --text: #F5F5F7;
+    --text-2: #C7C7CC;
+    --text-3: #AEAEB2;
+    --text-disabled: rgb(235 235 245 / 0.34);
+    --text-on-accent: #FFFFFF;
+
+    --separator: rgb(84 84 88 / 0.60);
+    --border: rgb(255 255 255 / 0.08);
+    --control-border: #8E8E93;
+    --thumb: #636366;
+
+    --accent: #0071E3;
+    --accent-hover: #0068D1;
+    --accent-press: #005BB8;
+    --accent-text: #5AAEFF;
+    --accent-soft: rgb(10 132 255 / 0.22);
+    --focus: #5AAEFF;
+
+    --blue: #0A84FF;
+    --green: #30D158;
+    --red: #FF453A;
+    --orange: #FF9F0A;
+    --yellow: #FFD60A;
+    --teal: #40C8E0;
+    --indigo: #7D7AFF;
+    --purple: #BF5AF2;
+    --pink: #FF375F;
+    --gray: #98989D;
+
+    --blue-text: #5AAEFF;
+    --green-text: #30D158;
+    --red-text: #FF8078;
+    --orange-text: #FFA52B;
+    --yellow-text: #FFD60A;
+    --teal-text: #54D2E8;
+    --indigo-text: #A5A3FF;
+    --purple-text: #DA8FFF;
+    --pink-text: #FF7A93;
+    --gray-text: #C7C7CC;
+
+    --blue-soft: rgb(10 132 255 / 0.20);
+    --green-soft: rgb(48 209 88 / 0.18);
+    --red-soft: rgb(255 69 58 / 0.20);
+    --orange-soft: rgb(255 159 10 / 0.18);
+    --yellow-soft: rgb(255 214 10 / 0.16);
+    --teal-soft: rgb(64 200 224 / 0.18);
+    --indigo-soft: rgb(125 122 255 / 0.22);
+    --purple-soft: rgb(191 90 242 / 0.20);
+    --pink-soft: rgb(255 55 95 / 0.20);
+    --gray-soft: rgb(120 120 128 / 0.28);
+
+    --chart-pos: #30D158;
+    --chart-neg: #FF453A;
+    --chart-neutral: #98989D;
+    --chart-pos-soft-1: rgb(48 209 88 / 0.12);
+    --chart-pos-soft-2: rgb(48 209 88 / 0.20);
+    --chart-pos-soft-3: rgb(48 209 88 / 0.30);
+    --chart-neg-soft-1: rgb(255 69 58 / 0.12);
+    --chart-neg-soft-2: rgb(255 69 58 / 0.20);
+    --chart-neg-soft-3: rgb(255 69 58 / 0.30);
+    --status-safe: #30D158;
+    --status-caution: #FFD60A;
+    --status-warning: #FF8E1A;
+    --status-serious: #FF4D6A;
+    --status-critical: #FF4D6A;
+    --cat-1: #0A84FF;
+    --cat-2: #2BBA50;
+    --cat-3: #BF5AF2;
+    --cat-4: #DE8100;
+    --cat-5: #30ADC6;
+    --cat-6: #FF375F;
+    --cat-7: #7D7AFF;
+    --cat-8: #BA9500;
+    --chart-grid: rgb(235 235 245 / 0.10);
+    --chart-axis: rgb(235 235 245 / 0.28);
+    --chart-label: #AEAEB2;
+    --chart-crosshair: #8E8E93;
+
+    --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='14' viewBox='0 0 10 14' fill='none' stroke='%23C7C7CC' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 5l3-3 3 3M2 9l3 3 3-3'/%3E%3C/svg%3E");
+
+    --glass-thin: rgb(40 40 42 / 0.70);
+    --glass-thick: rgb(50 50 52 / 0.88);
+    --glass-edge: inset 0 0 0 0.5px rgb(255 255 255 / 0.14), inset 0 1px 0 rgb(255 255 255 / 0.10);
+    --glass-solid: #2A2A2C;
+    --scrim: rgb(0 0 0 / 0.52);
+
+    --shadow-1: 0 1px 2px rgb(0 0 0 / 0.30), 0 0 0 0.5px rgb(255 255 255 / 0.06);
+    --shadow-2: 0 8px 24px rgb(0 0 0 / 0.40), 0 0 0 0.5px rgb(255 255 255 / 0.10);
+    --shadow-3: 0 24px 64px rgb(0 0 0 / 0.60), 0 0 0 0.5px rgb(255 255 255 / 0.12);
+  }
+
+  /* Touch devices: iOS sizing. Same data and behaviour, larger type and targets. */
+  @media (pointer: coarse), (max-width: 640px) {
+    :root {
+      --fs-caption: 12px;
+      --fs-footnote: 13px;
+      --fs-subhead: 15px;
+      --fs-body: 16px;       /* 16px also stops iOS zooming into focused inputs */
+      --fs-headline: 17px;
+      --fs-title-3: 17px;
+      --fs-title-2: 22px;
+      --fs-title-1: 28px;
+      --fs-page-title: 24px;
+      --fs-large-title: 32px;
+
+      --control-h: 44px;
+      --control-h-sm: 36px;
+      --control-h-lg: 50px;
+      --row-h: 48px;
+      --hit: 44px;
+    }
+  }
+
+  @media (max-width: 860px) {
+    :root {
+      --gutter: 16px;
+      --card-pad: 16px;
+      --gap: 12px;
+      --toolbar-h: 52px;
+      --radius-lg: 18px;
+    }
+  }
+
+  /* Compact density: a desktop-only preference (never shrinks touch targets). */
+  @media (min-width: 861px) and (pointer: fine) {
+    :root[data-density="compact"] {
+      --fs-body: 13px;
+      --fs-subhead: 12px;
+      --fs-headline: 14px;
+      --control-h: 28px;
+      --control-h-sm: 24px;
+      --control-h-lg: 34px;
+      --row-h: 32px;
+      --card-pad: 14px;
+      --gap: 12px;
+      --gutter: 20px;
+      --toolbar-h: 48px;
+      --fs-page-title: 20px;
+    }
+  }
+
+  /* People who ask for less transparency or more contrast get solid chrome. */
+  @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+    :root {
+      --glass-thin: var(--glass-solid);
+      --glass-thick: var(--surface-raised);
+      --glass-filter: none;
+    }
+  }
+
+  @media (prefers-contrast: more) {
+    :root {
+      --separator: rgb(60 60 67 / 0.45);
+      --border: rgb(60 60 67 / 0.45);
+      --text-2: #3A3A3C;
+      --text-3: #515154;
+    }
+    :root[data-theme="dark"] {
+      --separator: rgb(235 235 245 / 0.45);
+      --border: rgb(235 235 245 / 0.45);
+      --text-2: #E5E5EA;
+      --text-3: #C7C7CC;
+    }
+  }
+}

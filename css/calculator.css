@@ -1,0 +1,206 @@
+/* Risk calculator: the inputs beside one result card.
+   The markup is static in index.html and js/ui.js writes the values into it.
+   Components come from components.css / forms.css; this file only lays out
+   what is specific to the page. */
+
+@layer pages {
+
+  /* ── Layout ──────────────────────────────────────────────────────────── */
+
+  /* The layout follows the width it is given (the sidebar can be collapsed),
+     not the viewport. One column by default, with the result card first as
+     it is in the source: that is what phones get. */
+  .calc {
+    container: calc / inline-size;
+  }
+
+  .calc-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    gap: var(--gap);
+  }
+
+  .calc-inputs {
+    container: calc-inputs / inline-size;
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap);
+    min-width: 0;
+  }
+
+  /* Two columns: inputs on the left, the result on the right and in view
+     while the inputs scroll. */
+  @container calc (min-width: 760px) {
+    .calc-layout {
+      grid-template-columns: minmax(0, 3fr) minmax(300px, 2fr);
+    }
+
+    .calc-inputs {
+      grid-column: 1;
+      grid-row: 1;
+    }
+
+    .calc-result {
+      grid-column: 2;
+      grid-row: 1;
+      position: sticky;
+      top: calc(var(--toolbar-h) + var(--sp-6));
+    }
+  }
+
+  /* ── Inputs ──────────────────────────────────────────────────────────── */
+
+  /* Inputs stay on one line across a row even when a label wraps. */
+  .calc-fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: end;
+    gap: var(--sp-4) var(--sp-3);
+  }
+
+  /* The unit sits beside the number, so the browser's spin buttons are off. */
+  .calc-number {
+    appearance: textfield;
+  }
+
+  .calc-number::-webkit-inner-spin-button,
+  .calc-number::-webkit-outer-spin-button {
+    margin: 0;
+    appearance: none;
+  }
+
+  .calc-controls {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    gap: var(--sp-5) var(--sp-6);
+  }
+
+  /* The four short number fields fit on one row before the two-up controls do. */
+  @container calc-inputs (min-width: 540px) {
+    .calc-fields {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+
+  @container calc-inputs (min-width: 600px) {
+    .calc-controls {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  .calc-control-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--sp-3);
+  }
+
+  .calc-control-value {
+    font-weight: var(--fw-semibold);
+    white-space: nowrap;
+  }
+
+  .calc-note {
+    color: var(--text-3);
+    font-size: var(--fs-footnote);
+    text-wrap: balance;
+  }
+
+  /* ── Result ──────────────────────────────────────────────────────────── */
+
+  .calc-hero-value {
+    font-size: var(--fs-large-title);
+  }
+
+  .calc-hero-sub {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-1);
+  }
+
+  .calc-hero-warn {
+    display: none;
+    flex-shrink: 0;
+  }
+
+  /* The lot is larger than the daily limit allows: js/ui.js sets the state
+     and changes the words; the icon and the ink follow. */
+  .calc-hero[data-state="over"] .calc-hero-value,
+  .calc-hero[data-state="over"] .calc-hero-sub {
+    color: var(--loss);
+  }
+
+  .calc-hero[data-state="over"] .calc-hero-warn {
+    display: block;
+  }
+
+  .calc-rows-result {
+    margin-top: var(--sp-4);
+    border-top: 0.5px solid var(--separator);
+  }
+
+  .calc-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: var(--sp-3);
+    padding: var(--sp-3) 0;
+  }
+
+  .calc-row + .calc-row {
+    border-top: 0.5px solid var(--separator);
+  }
+
+  .calc-row-main {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .calc-row-sub {
+    color: var(--text-3);
+    font-size: var(--fs-footnote);
+  }
+
+  .calc-row-value {
+    font-weight: var(--fw-semibold);
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  .calc-rows-result .calc-row-value {
+    font-size: var(--fs-title-3);
+  }
+
+  .calc-row-meter {
+    grid-column: 1 / -1;
+    margin-top: var(--sp-2);
+  }
+
+  /* ── Account limits (the lower part of the result card) ──────────────── */
+
+  .calc-limits {
+    padding-top: var(--sp-4);
+    border-top: 0.5px solid var(--separator);
+  }
+
+  .calc-limits-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0 var(--sp-3);
+  }
+
+  .calc-limits-basis {
+    color: var(--text-2);
+    font-size: var(--fs-subhead);
+  }
+
+  .calc-limits .calc-row:last-child {
+    padding-bottom: 0;
+  }
+}

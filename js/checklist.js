@@ -1,8 +1,9 @@
 /**
  * checklist.js — Reusable editor for a list of checks.
  *
- * Renders a list of editable rows (label, description, must-pass toggle, delete)
- * plus an "add" form row. Fires the supplied callbacks for persistence.
+ * Renders a list of editable rows (label, description, must-pass switch, delete)
+ * plus an "add" row. Fires the supplied callbacks for persistence.
+ * Styling: css/forms.css (.checklist-*).
  *
  * Use cases:
  *  - Doctrine page editing globals: scope='global', strategyId=null
@@ -31,7 +32,7 @@ export function checklistEditor({ checks, scope, strategyId, onSave, onDelete })
     if (!sorted.length) {
       root.appendChild(el('div', { class: 'checklist-empty' },
         scope === 'global'
-          ? 'No global checks yet. Add your first discipline rule below.'
+          ? 'No checks yet. Add the first one below.'
           : 'No checks for this strategy yet. Add setup conditions below.'));
     }
 
@@ -39,17 +40,20 @@ export function checklistEditor({ checks, scope, strategyId, onSave, onDelete })
     root.appendChild(renderAddRow());
   }
 
+  function mustPassToggle(checked) {
+    const input = el('input', { type: 'checkbox', class: 'switch', checked: checked ? 'checked' : null });
+    const label = el('label', { class: 'check-label must-pass-toggle' }, input, el('span', {}, 'Must pass'));
+    return { label, input };
+  }
+
   function renderRow(c) {
     const labelInput = el('input', {
-      type: 'text', class: 'text-input', value: c.label, placeholder: 'Check label',
+      type: 'text', class: 'input text-input', value: c.label, placeholder: 'Check label', 'aria-label': 'Check label',
     });
     const descInput = el('input', {
-      type: 'text', class: 'text-input', value: c.description || '', placeholder: 'Optional description / hint',
+      type: 'text', class: 'input text-input', value: c.description || '', placeholder: 'Description (optional)', 'aria-label': 'Description',
     });
-    const mpToggle = el('label', { class: 'must-pass-toggle' },
-      el('input', { type: 'checkbox', checked: !!c.mustPass }),
-      el('span', {}, 'must-pass'),
-    );
+    const mustPass = mustPassToggle(!!c.mustPass);
 
     async function commit() {
       const label = labelInput.value.trim();
@@ -58,29 +62,29 @@ export function checklistEditor({ checks, scope, strategyId, onSave, onDelete })
         ...c,
         label,
         description: descInput.value.trim(),
-        mustPass: mpToggle.querySelector('input').checked,
+        mustPass: mustPass.input.checked,
       });
     }
 
     labelInput.addEventListener('blur', commit);
     descInput.addEventListener('blur', commit);
-    mpToggle.querySelector('input').addEventListener('change', commit);
+    mustPass.input.addEventListener('change', commit);
 
     return el('div', { class: 'checklist-row' },
-      mpToggle,
       labelInput,
       descInput,
+      mustPass.label,
       el('button', {
         type: 'button', class: 'icon-btn icon-btn-danger',
         'aria-label': 'Remove check',
         onClick: async () => { await onDelete(c.id); },
-      }, el('span', { html: iconSVG('close') })),
+      }, el('span', { html: iconSVG('x') })),
     );
   }
 
   function renderAddRow() {
-    const labelInput = el('input', { type: 'text', class: 'text-input', placeholder: 'New check…' });
-    const mustPass = el('input', { type: 'checkbox' });
+    const labelInput = el('input', { type: 'text', class: 'input text-input', placeholder: 'New check', 'aria-label': 'New check' });
+    const mustPass = mustPassToggle(false);
 
     async function add() {
       const label = labelInput.value.trim();
@@ -91,20 +95,20 @@ export function checklistEditor({ checks, scope, strategyId, onSave, onDelete })
         strategyId: scope === 'strategy' ? strategyId : null,
         label,
         description: '',
-        mustPass: mustPass.checked,
+        mustPass: mustPass.input.checked,
         position: (checks.length ? Math.max(...checks.map(c => c.position||0)) + 1 : 0),
       });
       labelInput.value = '';
-      mustPass.checked = false;
+      mustPass.input.checked = false;
     }
 
     labelInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } });
 
     return el('div', { class: 'checklist-row checklist-add-row' },
-      el('label', { class: 'must-pass-toggle' }, mustPass, el('span', {}, 'must-pass')),
       labelInput,
-      el('button', { type: 'button', class: 'btn btn-ghost btn-sm', onClick: add },
-        el('span', { html: iconSVG('plus') }), ' Add'),
+      mustPass.label,
+      el('button', { type: 'button', class: 'btn btn-tinted', onClick: add },
+        el('span', { html: iconSVG('plus') }), 'Add'),
     );
   }
 

@@ -1,15 +1,31 @@
+/**
+ * workspace.js — The parts of the shell that reflect live state:
+ * the account switcher (sidebar), the save / connection status line (sidebar
+ * foot), the settings controls (Appearance, Density), the connection banner
+ * and the 30 s server heartbeat.
+ */
+
 import { data, subscribe, setActiveAccount, loadAll } from './store.js';
 import { getMode } from './db.js';
-import { el, accountLabel, confirmDialog } from './utils.js';
+import { el, accountLabel, confirmDialog, customSelect, fmtMoney, fmtPct, initials } from './utils.js';
 import { storageStatus, subscribeStorageStatus, updateStorageStatus } from './storage-status.js';
-import { canSelectAccount } from './account-model.js';
+import { canSelectAccount, accountPnl } from './account-model.js';
+import { getThemePreference, setThemePreference } from './theme.js';
+
+const DENSITY_KEY = 'tms-compact-mode';   // '1' = compact, anything else = comfortable
 
 let accountControl;
-let saveState;
-let storageState;
-let summary;
-let backupState;
+let accountAvatar;
+let accountFigures;
+let accountBalance;
+let accountDelta;
 let accountSignature = '';
+
+let statusLine;
+let statusText;
+let statusMeta;
+let backupLabel = '';
+let backupDetail = 'Checking backup status…';
 
 export async function chooseBrowserCopy() {
   if (!await confirmDialog({ title: 'Open the separate browser workspace?', message: 'This browser has its own data. Your saved workspace stays untouched, and records are not automatically synchronized.', confirmLabel: 'Open browser copy' })) return;
@@ -20,26 +36,74 @@ export async function chooseBrowserCopy() {
 export function showConnectionError(message, allowBrowser = true) {
   const banner = document.getElementById('connection-banner');
   if (!banner) return;
-  if (!getMode() && saveState) { saveState.textContent = 'Workspace unavailable'; saveState.dataset.state = 'offline'; }
+  if (!getMode() && statusLine) { statusText.textContent = 'Workspace unavailable'; statusLine.dataset.state = 'offline'; }
   banner.hidden = false;
   banner.replaceChildren(
-    el('div', {}, el('strong', {}, 'Your saved workspace needs attention'), el('p', {}, message)),
-    el('div', { class: 'transfer-actions' },
+    el('span', { class: 'banner-icon', 'aria-hidden': 'true', html: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5l9 16H3z"/><path d="M12 10v4.5M12 17.5h.01"/></svg>' }),
+    el('div', { class: 'banner-body' }, el('strong', { class: 'banner-title' }, 'Your saved workspace needs attention'), el('p', {}, message)),
+    el('div', { class: 'banner-actions' },
       el('button', { class: 'btn btn-primary', onClick: () => { sessionStorage.removeItem('tms-browser-choice'); location.reload(); } }, 'Retry connection'),
       allowBrowser ? el('button', { class: 'btn btn-ghost', onClick: chooseBrowserCopy }, 'Open browser copy') : null,
     ),
   );
 }
 
+// ── Status line ─────────────────────────────────────────
+
+function renderStatusMeta() {
+  if (!statusLine) return;
+  const mode = storageStatus.mode;
+  const modeLabel = mode === 'http' ? 'Workspace' : mode === 'idb' ? 'Browser copy' : 'Checking storage';
+  const modeDetail = mode === 'http' ? 'Saved to your workspace'
+    : mode === 'idb' ? 'Browser copy: this data is separate and stays in this browser'
+    : 'Checking your saved workspace';
+  statusMeta.textContent = backupLabel ? `${modeLabel} · ${backupLabel}` : modeLabel;
+  const saved = storageStatus.error
+    || (storageStatus.lastSavedAt ? 'Last saved at ' + new Date(storageStatus.lastSavedAt).toLocaleString() : 'Your saved records are loaded');
+  statusLine.title = [statusText.textContent, saved, modeDetail, backupDetail].filter(Boolean).join('\n');
+}
+
 function renderStatus(status) {
-  if (!saveState) return;
-  saveState.dataset.state = status.connected ? status.state : 'offline';
-  saveState.textContent = !status.connected ? 'Connection lost' : status.state === 'saving' ? 'Saving…' : status.state === 'error' ? 'Save failed — retry' : status.state === 'loading' ? 'Connecting…' : 'All changes saved';
-  saveState.title = status.error || (status.lastSavedAt ? 'Last saved at ' + new Date(status.lastSavedAt).toLocaleString() : 'Your saved records are loaded');
-  storageState.textContent = status.mode === 'http' ? 'Saved to workspace' : status.mode === 'idb' ? 'Browser copy · separate data' : 'Checking saved workspace';
+  if (!statusLine) return;
+  statusLine.dataset.state = status.connected ? status.state : 'offline';
+  statusText.textContent = !status.connected ? 'Connection lost'
+    : status.state === 'saving' ? 'Saving…'
+    : status.state === 'error' ? 'Save failed, try again'
+    : status.state === 'loading' ? 'Connecting…'
+    : 'All changes saved';
+  renderStatusMeta();
   if (!status.connected) showConnectionError(status.error || 'We could not reach your saved workspace. The records already loaded on this screen are being kept.');
   else if (status.state !== 'error') document.getElementById('connection-banner').hidden = true;
 }
+
+export async function refreshBackupStatus() {
+  if (!statusLine || !getMode()) return;
+  try {
+    const { getBackupStatus } = await import('./backup.js');
+    const { lastBackupAt } = await getBackupStatus();
+    if (lastBackupAt) {
+      const when = new Date(lastBackupAt);
+      backupLabel = 'backed up ' + when.toLocaleDateString([], { month: 'short', day: 'numeric' });
+      backupDetail = 'Last backup: ' + when.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    } else {
+      backupLabel = 'no backup yet';
+      backupDetail = 'No in-app backup yet';
+    }
+  } catch {
+    backupLabel = '';
+    backupDetail = 'Backup status unavailable';
+  }
+  renderStatusMeta();
+}
+
+function initStatusLine() {
+  statusLine = document.getElementById('status-line');
+  statusText = el('span', { class: 'status-text', role: 'status', 'aria-live': 'polite' });
+  statusMeta = el('span', { class: 'status-meta' });
+  statusLine.replaceChildren(el('span', { class: 'status-line-dot', 'aria-hidden': 'true' }), statusText, statusMeta);
+}
+
+// ── Account switcher ────────────────────────────────────
 
 function renderAccounts() {
   if (!accountControl) return;
@@ -52,60 +116,112 @@ function renderAccounts() {
       : [el('option', { value: '' }, data.accounts.length ? 'No accounts available' : 'No accounts yet')]));
   }
   accountControl.disabled = !available.length;
-  accountControl.value = data.activeAccountId || '';
-  summary.textContent = `${data.accounts.length} accounts · ${data.journals.length} trades`;
-  summary.title = 'The trading account is the default for new entries. Page filters control which records are displayed.';
-}
+  accountControl.setValue(data.activeAccountId || '');
 
-export async function refreshBackupStatus() {
-  if (!backupState || !getMode()) return;
-  try {
-    const { getBackupStatus } = await import('./backup.js');
-    const { lastBackupAt } = await getBackupStatus();
-    backupState.textContent = lastBackupAt ? 'Backup: ' + new Date(lastBackupAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'No in-app backup yet';
-  } catch {
-    backupState.textContent = 'Backup status unavailable';
+  const active = data.accounts.find(a => a.id === data.activeAccountId);
+  accountFigures.hidden = !active;
+  accountAvatar.textContent = active ? initials(active.displayName || active.name || '') : '–';
+  if (!active) {
+    accountControl.title = 'Active account: the default for new trades';
+    return;
+  }
+  const balance = fmtMoney(Number(active.capital) || 0, { dp: 2 });
+  accountBalance.textContent = balance;
+  accountControl.title = `${accountLabel(active)}: ${balance}. Active account: the default for new trades`;
+
+  const start = Number(active.startingCapital) || 0;
+  accountDelta.hidden = !start;
+  if (start) {
+    const pnl = accountPnl(active);
+    const pct = (pnl / start) * 100;
+    accountDelta.className = 'account-switcher-delta num ' + (pnl > 0 ? 'profit' : pnl < 0 ? 'loss' : 'neutral');
+    accountDelta.replaceChildren(
+      el('span', { class: 'sr-only' }, 'Change since starting balance: '),
+      `${fmtMoney(pnl, { sign: true, dp: 2 })} (${pnl > 0 ? '+' : ''}${fmtPct(pct, 2)})`,
+    );
+    accountDelta.title = `Change since the starting balance of ${fmtMoney(start, { dp: 2 })}`;
   }
 }
+
+function initAccountSwitcher() {
+  const slot = document.getElementById('account-switcher');
+  // A native select from the shared helper; the shell gives it its own pop-up button look.
+  accountControl = customSelect([{ value: '', label: 'Loading accounts…' }], '', id => setActiveAccount(id));
+  accountControl.disabled = true;
+  accountControl.id = 'account-switcher-select';
+  accountControl.className = 'account-switcher-select';
+  accountControl.setAttribute('aria-label', 'Active account');
+  accountAvatar = el('span', { class: 'account-switcher-avatar', 'aria-hidden': 'true' });
+  accountBalance = el('span', { class: 'account-switcher-balance num' });
+  accountDelta = el('span', { class: 'account-switcher-delta num' });
+  accountFigures = el('div', { class: 'account-switcher-figures', hidden: '' }, accountBalance, accountDelta);
+  slot.replaceChildren(
+    el('div', { class: 'account-switcher-control' }, accountAvatar, accountControl),
+    accountFigures,
+  );
+}
+
+// ── Settings: Appearance and Density ────────────────────
+
+function segmented(label, options, getValue, setValue) {
+  const sync = () => buttons.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.value === getValue())));
+  const buttons = options.map(([value, text]) =>
+    el('button', { dataset: { value }, onClick: () => { setValue(value); sync(); } }, text));
+  const id = 'setting-' + label.toLowerCase();
+  const group = el('div', { class: 'settings-group', dataset: { setting: label.toLowerCase() } },
+    el('span', { class: 'settings-label', id }, label),
+    el('div', { class: 'segmented', role: 'group', 'aria-labelledby': id }, buttons),
+  );
+  sync();
+  return { group, sync };
+}
+
+function getDensity() {
+  try { return localStorage.getItem(DENSITY_KEY) === '1' ? 'compact' : 'comfortable'; } catch { return 'comfortable'; }
+}
+
+function applyDensity(density) {
+  if (density === 'compact') document.documentElement.dataset.density = 'compact';
+  else delete document.documentElement.dataset.density;
+}
+
+function setDensity(density) {
+  try { localStorage.setItem(DENSITY_KEY, density === 'compact' ? '1' : '0'); } catch { /* applies until reload */ }
+  applyDensity(density);
+  window.dispatchEvent(new Event('tms-view-preferences'));
+}
+
+function initSettings() {
+  const panel = document.getElementById('settings-panel');
+  applyDensity(getDensity());
+  const appearance = segmented('Appearance', [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']], getThemePreference, setThemePreference);
+  const density = segmented('Density', [['comfortable', 'Comfortable'], ['compact', 'Compact']],
+    () => document.documentElement.dataset.density === 'compact' ? 'compact' : 'comfortable', setDensity);
+  panel.replaceChildren(appearance.group, density.group);
+  // Keep the control honest when the preference changes in another tab.
+  window.addEventListener('storage', event => {
+    if (event.key === DENSITY_KEY) applyDensity(getDensity());
+    appearance.sync();
+    density.sync();
+  });
+}
+
+// ── Boot ────────────────────────────────────────────────
 
 export function initWorkspace() {
-  const bar = document.getElementById('workspace-bar');
-  summary = el('p', { class: 'workspace-subtitle' }, 'Connecting to your records…');
-  accountControl = el('select', { id: 'workspace-account', class: 'native-select', onChange: () => setActiveAccount(accountControl.value) });
-  saveState = el('span', { class: 'save-state', role: 'status', 'aria-live': 'polite' });
-  storageState = el('span', { class: 'storage-state' });
-  backupState = el('span', { class: 'backup-status' }, 'Checking backup status…');
-  const focus = el('button', { class: 'btn btn-ghost', 'aria-pressed': 'false' }, 'Focus');
-  const density = el('button', { class: 'btn btn-ghost', 'aria-pressed': 'false' }, 'Compact');
-  for (const [button, preference, className] of [[focus, 'tms-focus-mode', 'focus-mode'], [density, 'tms-compact-mode', 'compact-mode']]) {
-    const apply = enabled => { document.body.classList.toggle(className, enabled); button.setAttribute('aria-pressed', String(enabled)); };
-    apply(localStorage.getItem(preference) === '1');
-    button.addEventListener('click', () => {
-      const enabled = !document.body.classList.contains(className);
-      apply(enabled);
-      localStorage.setItem(preference, enabled ? '1' : '0');
-      window.dispatchEvent(new Event('tms-view-preferences'));
-    });
-  }
+  initAccountSwitcher();
+  initStatusLine();
+  initSettings();
+
+  // Page-level <details data-responsive-details> open on wider screens and collapse on phones.
   const phone = window.matchMedia('(max-width: 640px)');
-  const tools = el('details', { class: 'workspace-tools', 'data-responsive-details': '', open: !phone.matches },
-    el('summary', {}, 'View options'),
-    el('div', { class: 'workspace-actions' }, focus, density),
-  );
   phone.addEventListener('change', event => document.querySelectorAll('[data-responsive-details]').forEach(details => { details.open = !event.matches; }));
-  bar.replaceChildren(
-    el('div', { class: 'workspace-brand' }, el('strong', {}, 'Your trading workspace'), summary),
-    el('label', { class: 'workspace-account-field' }, el('span', {}, 'Trading account · default for new entries'), accountControl),
-    el('div', { class: 'workspace-status' }, saveState, storageState, backupState),
-    tools,
-  );
+
   subscribe(renderAccounts);
   subscribeStorageStatus(renderStatus);
   window.addEventListener('tms-backup', refreshBackupStatus);
   window.addEventListener('tms-data-ready', refreshBackupStatus);
-  document.getElementById('sidebar-account').setAttribute('role', 'button');
-  document.getElementById('sidebar-account').tabIndex = 0;
-  document.getElementById('sidebar-account').addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.currentTarget.click(); } });
+
   setInterval(async () => {
     if (getMode() !== 'http') return;
     try {

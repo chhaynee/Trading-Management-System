@@ -1,9 +1,140 @@
-.data-manager { padding: 0.5rem 0; }
-.dm-section { margin-bottom: 1.5rem; }
-.dm-section h4 { font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted, #999); margin-bottom: 0.5rem; }
-.dm-mode-badge { display: inline-block; padding: 0.25rem 0.75rem; border-radius: 4px; font-size: 0.85rem; font-weight: 600; }
-.dm-mode-badge.http { background: rgba(16,185,129,0.15); color: #10B981; }
-.dm-mode-badge.idb { background: rgba(59,130,246,0.15); color: #3B82F6; }
-.dm-hint { font-size: 0.8rem; color: var(--text-muted, #777); margin-top: 0.5rem; }
-.dm-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
-.dm-actions .btn { font-size: 0.85rem; padding: 0.5rem 1rem; }
+/* Data & backups sheet (js/data-manager.js): the Back up and Restore sections.
+   The sheet, buttons, segmented control, banners, table and fields come from
+   components.css / forms.css; this file only lays out what is specific here. */
+
+@layer pages {
+
+  .dm {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-5);
+  }
+
+  .dm-section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-4);
+    min-width: 0;
+  }
+
+  /* A hairline keeps Back up and Restore apart. */
+  .dm-section + .dm-section {
+    padding-top: var(--sp-5);
+    border-top: 0.5px solid var(--separator);
+  }
+
+  .dm-head {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-1);
+  }
+
+  .dm-title {
+    font-size: var(--fs-headline);
+    font-weight: var(--fw-semibold);
+    line-height: var(--lh-tight);
+  }
+
+  .dm-text,
+  .dm-status {
+    color: var(--text-2);
+    font-size: var(--fs-subhead);
+  }
+
+  /* A button with its status beside it: the last backup time, import progress. */
+  .dm-action-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--sp-2) var(--sp-4);
+  }
+
+  /* Merge / Replace keeps its natural width; the explanation sits under it. */
+  .dm-mode > .segmented {
+    align-self: flex-start;
+  }
+
+  /* Errors, the preview and the Import button: what choosing a file leads to. */
+  .dm-outcome,
+  .dm-preview {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-3);
+    min-width: 0;
+  }
+
+  /* Scrolled into view after a file is chosen; keep the sheet's padding around it. */
+  .dm-outcome {
+    scroll-margin-block: var(--sp-5);
+  }
+
+  /* Slots take no room until they hold something. */
+  .dm-alert:empty,
+  .dm-preview:empty {
+    display: none;
+  }
+
+  /* The previous preview while the next one is being checked. */
+  .dm-preview[aria-busy="true"] {
+    opacity: 0.5;
+  }
+
+  .dm-preview-table .num {
+    width: 96px;
+  }
+
+  /* "12 in backup · 15 here" after the name of each kind of record. */
+  .dm-row-sub {
+    margin-left: var(--sp-2);
+    color: var(--text-2);
+    font-size: var(--fs-footnote);
+    font-weight: var(--fw-regular);
+  }
+
+  .dm-zero {
+    color: var(--text-2);
+  }
+
+  .dm-conflict {
+    color: var(--red-text);
+    font-weight: var(--fw-semibold);
+  }
+
+  .dm-errors {
+    margin-top: var(--sp-1);
+    padding-left: var(--sp-4);
+    list-style: disc;
+  }
+
+  @media (max-width: 640px) {
+    .dm-action-row > .btn {
+      width: 100%;
+    }
+
+    .dm-mode > .segmented {
+      align-self: stretch;
+    }
+
+    /* Four columns have to fit a phone without scrolling sideways. */
+    .dm-preview-table :where(th, td) {
+      padding-inline: var(--sp-2);
+    }
+
+    .dm-preview-table :where(th, td):first-child {
+      padding-left: var(--sp-3);
+    }
+
+    .dm-preview-table :where(th, td):last-child {
+      padding-right: var(--sp-3);
+    }
+
+    .dm-preview-table .num {
+      width: 1%;
+    }
+
+    .dm-row-sub {
+      display: block;
+      margin-left: 0;
+    }
+  }
+}

@@ -1,11 +1,13 @@
 /**
- * forms.js — Centered modal-dialog primitives shared by account/strategy/journal forms.
+ * forms.js — The form sheet (openFormPanel) and the field builders shared by
+ * the account, strategy and journal forms. Styling: css/forms.css.
  */
 
-import { el, customSelect, confirmDialog } from './utils.js';
+import { el, customSelect, confirmDialog, iconSVG, overlayAbove, topSheetOverlay } from './utils.js';
 
 let activePanel = null;
 let titleSeq = 0;
+let fieldSeq = 0;
 
 async function closePanel(force = false) {
   if (!activePanel) return;
@@ -58,12 +60,12 @@ export function openFormPanel({ title, body, onSubmit, submitLabel = 'Save', onD
   closePanel(true);
   const titleId = 'form-modal-title-' + (++titleSeq);
 
-  const closeBtn = el('button', { class: 'form-close-btn', type: 'button', 'aria-label': 'Close' },
-    el('span', { html: '<svg width="18" height="18" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg>' })
+  const closeBtn = el('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Close' },
+    el('span', { html: iconSVG('x') })
   );
   closeBtn.addEventListener('click', () => closePanel());
 
-  const cancelBtn = el('button', { type: 'button', class: 'btn btn-ghost' }, 'Cancel');
+  const cancelBtn = el('button', { type: 'button', class: 'btn' }, 'Cancel');
   cancelBtn.addEventListener('click', () => closePanel());
 
   const submitBtn = el('button', { type: 'button', class: 'btn btn-primary' }, submitLabel);
@@ -103,7 +105,7 @@ export function openFormPanel({ title, body, onSubmit, submitLabel = 'Save', onD
   const draftStatus = el('div', { class: 'draft-status', role: 'status', 'aria-live': 'polite' }, draftKey ? 'Drafts stay in this browser until saved.' : '');
   let saved = false;
   let submitting = false;
-  const form = el('form', { class: 'form-body', noValidate: true, onSubmit: async (e) => {
+  const form = el('form', { class: 'sheet-body form-body', noValidate: true, onSubmit: async (e) => {
     e.preventDefault();
     if (submitting || !form.reportValidity()) return;
     if (form.querySelector('.uploading')) {
@@ -144,29 +146,30 @@ export function openFormPanel({ title, body, onSubmit, submitLabel = 'Save', onD
     errorBox, draftKey ? draftStatus : null, body,
   );
 
-  const footer = el('footer', { class: 'form-panel-footer' },
+  // The footer stays outside the <form> so it never scrolls away.
+  const footer = el('footer', { class: 'sheet-foot form-panel-footer' },
     deleteBtn,
-    el('div', { class: 'form-panel-spacer' }),
+    el('div', { class: 'sheet-foot-spacer' }),
     cancelBtn,
     submitBtn,
   );
 
   const panel = el('div', {
-    class: 'form-panel',
+    class: 'sheet form-panel',
     role: 'dialog',
     'aria-modal': 'true',
     'aria-labelledby': titleId,
-    style: { maxWidth: width + 'px' },
+    style: { '--sheet-w': width + 'px' },
   },
-    el('header', { class: 'form-panel-header' },
-      el('h2', { id: titleId }, title),
+    el('header', { class: 'sheet-head form-panel-header' },
+      el('h2', { class: 'sheet-title', id: titleId }, title),
       closeBtn,
     ),
     form,
     footer,
   );
 
-  const overlay = el('div', { class: 'form-overlay' }, panel);
+  const overlay = el('div', { class: 'sheet-overlay form-overlay' }, panel);
   overlay.addEventListener('click', (e) => { if (e.target === overlay) closePanel(); });
 
   const prevFocus = document.activeElement;
@@ -176,7 +179,8 @@ export function openFormPanel({ title, body, onSubmit, submitLabel = 'Save', onD
 
   const releaseFocus = trapFocus(panel);
   const onKey = (e) => {
-    if (document.querySelector('[role="alertdialog"]')) return;
+    // A confirm dialog, lightbox, popover or sheet opened above this form owns the keyboard.
+    if (overlayAbove() || topSheetOverlay() !== overlay) return;
     if (e.key === 'Escape') { e.preventDefault(); closePanel(); }
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); form.requestSubmit(); }
   };
@@ -211,20 +215,39 @@ export function openFormPanel({ title, body, onSubmit, submitLabel = 'Save', onD
 }
 
 // ── Common form field builders ────────────────────────
+/**
+ * One labelled field: label, control, optional help line.
+ * A control with a single native input gets a real <label for>; a compound
+ * control (segmented choice, chips, swatches, upload) becomes a named group.
+ */
 export function field(label, control, help) {
-  return el('label', { class: 'form-field' },
-    el('span', { class: 'form-label' }, label),
+  const id = 'field-' + (++fieldSeq);
+  const NATIVE = 'input:not([type=hidden]):not([type=file]), select, textarea';
+  const inputs = control?.matches?.(NATIVE) ? [control] : Array.from(control?.querySelectorAll?.(NATIVE) || []);
+  const helpEl = help ? el('span', { class: 'field-hint form-help', id: id + '-hint' }, help) : null;
+  if (inputs.length === 1) {
+    const input = inputs[0];
+    if (!input.id) input.id = id;
+    if (helpEl) input.setAttribute('aria-describedby', helpEl.id);
+    return el('div', { class: 'field form-field' },
+      el('label', { class: 'field-label form-label', for: input.id }, label),
+      control,
+      helpEl
+    );
+  }
+  return el('div', { class: 'field form-field', role: 'group', 'aria-labelledby': id + '-label', 'aria-describedby': helpEl ? helpEl.id : null },
+    el('span', { class: 'field-label form-label', id: id + '-label' }, label),
     control,
-    help ? el('span', { class: 'form-help' }, help) : null
+    helpEl
   );
 }
 
 export function textInput({ name, value = '', placeholder = '', required = false, type = 'text' }) {
-  return el('input', { type, name, value, placeholder, required: required ? 'required' : null, class: 'text-input' });
+  return el('input', { type, name, value, placeholder, required: required ? 'required' : null, class: 'input text-input' });
 }
 
 export function numberInput({ name, value = '', placeholder = '', min, max, step = 'any', required = false }) {
-  return el('input', { type: 'number', name, value, placeholder, min, max, step, required: required ? 'required' : null, class: 'text-input number-input' });
+  return el('input', { type: 'number', name, value, placeholder, min, max, step, required: required ? 'required' : null, class: 'input text-input number-input' });
 }
 
 export function textArea({ name, value = '', placeholder = '', rows = 4 }) {
@@ -248,7 +271,7 @@ export function multiChips({ options, values = [], name }) {
   options.forEach(opt => {
     const label = typeof opt === 'string' ? opt : opt.label;
     const val   = typeof opt === 'string' ? opt : opt.value;
-    const chip = el('button', { type: 'button', class: 'chip' + (selected.has(val) ? ' active' : ''), onClick: () => {
+    const chip = el('button', { type: 'button', class: 'chip' + (selected.has(val) ? ' active' : ''), 'aria-pressed': String(selected.has(val)), onClick: () => {
       if (selected.has(val)) { selected.delete(val); chip.classList.remove('active'); }
       else                   { selected.add(val);    chip.classList.add('active'); }
       hidden.value = Array.from(selected).join(',');
@@ -261,16 +284,29 @@ export function multiChips({ options, values = [], name }) {
   return wrap;
 }
 
+/**
+ * Round colour swatches. `colors` are CSS colours (tokens such as
+ * 'var(--cat-1)' work). A saved value that is not in the list keeps its own
+ * swatch, so editing a record never silently changes its colour.
+ */
 export function colorPicker({ name, value, colors }) {
-  const wrap = el('div', { class: 'color-picker' });
+  const wrap = el('div', { class: 'swatches color-picker' });
   const hidden = el('input', { type: 'hidden', name, value });
-  colors.forEach(c => {
-    const s = el('button', { type: 'button', class: 'color-swatch' + (c === value ? ' active' : ''), style: { background: c }, 'aria-label': c });
+  const choices = value && !colors.includes(value) ? [value, ...colors] : colors;
+  choices.forEach((c, index) => {
+    const s = el('button', {
+      type: 'button',
+      class: 'swatch color-swatch' + (c === value ? ' active' : ''),
+      style: { '--swatch': c },
+      'aria-label': 'Color ' + (index + 1),
+      'aria-pressed': String(c === value),
+    });
     s.addEventListener('click', () => {
       hidden.value = c;
       hidden.dispatchEvent(new Event('input', { bubbles: true }));
-      wrap.querySelectorAll('.color-swatch').forEach(x => x.classList.remove('active'));
+      wrap.querySelectorAll('.color-swatch').forEach(x => { x.classList.remove('active'); x.setAttribute('aria-pressed', 'false'); });
       s.classList.add('active');
+      s.setAttribute('aria-pressed', 'true');
     });
     wrap.appendChild(s);
   });
@@ -297,13 +333,26 @@ export function imageUpload({ name, value = '', onChange }) {
       preview.style.backgroundImage = `url(${value})`;
     }
   }
+  // The prompt inside the dropzone; its wording follows the upload state.
+  const prompt = el('span', { class: 'image-upload-text' });
   const placeholder = el('div', { class: 'image-upload-placeholder' },
-    el('span', { html: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>' })
+    el('span', { class: 'icon', html: iconSVG('image', 24) }),
+    prompt
   );
+  function describe(state) {
+    const text = state === 'uploading' ? 'Uploading…'
+      : state === 'error' ? 'Upload failed. Choose the image again.'
+      : preview.classList.contains('has-image') ? 'Replace image'
+      : 'Drop, paste or choose an image';
+    prompt.textContent = text;
+    preview.setAttribute('aria-label', state === 'error' ? 'Screenshot upload failed. Activate to retry.' : text);
+  }
   preview.appendChild(placeholder);
   const fileInput = el('input', { type: 'file', accept: 'image/*', class: 'image-upload-input' });
   // Make preview focusable so it can own paste events + keyboard activation
   preview.setAttribute('tabindex', '0');
+  preview.setAttribute('role', 'button');
+  describe();
 
   async function handle(file) {
     if (!file) return;
@@ -311,6 +360,8 @@ export function imageUpload({ name, value = '', onChange }) {
     preview.classList.remove('upload-error');
     preview.style.backgroundImage = `url(${localUrl})`;
     preview.classList.add('has-image', 'uploading');
+    describe('uploading');
+    let failed = false;
     try {
       const { uploadScreenshot, resolveScreenshotUrl } = await import('./db.js');
       const serverPath = await uploadScreenshot(file);
@@ -324,11 +375,12 @@ export function imageUpload({ name, value = '', onChange }) {
       onChange?.(serverPath);
     } catch (err) {
       console.error('Upload failed', err);
+      failed = true;
       preview.classList.add('upload-error');
-      preview.setAttribute('aria-label', 'Screenshot upload failed. Activate to retry.');
     } finally {
       URL.revokeObjectURL(localUrl);
       preview.classList.remove('uploading');
+      describe(failed ? 'error' : undefined);
     }
   }
   fileInput.addEventListener('change', (e) => handle(e.target.files[0]));
@@ -373,16 +425,18 @@ export function imageUpload({ name, value = '', onChange }) {
   return wrap;
 }
 
+/** A segmented control: one choice out of a few. */
 export function toggleGroup({ name, value, options }) {
-  const wrap = el('div', { class: 'toggle-group' });
+  const wrap = el('div', { class: 'segmented toggle-group' });
   const hidden = el('input', { type: 'hidden', name, value });
   options.forEach(opt => {
-    const btn = el('button', { type: 'button', class: 'toggle-btn' + (opt.value === value ? ' active' : '') }, opt.label);
+    const btn = el('button', { type: 'button', class: 'toggle-btn' + (opt.value === value ? ' active' : ''), 'aria-pressed': String(opt.value === value) }, opt.label);
     btn.addEventListener('click', () => {
       hidden.value = opt.value;
       hidden.dispatchEvent(new Event('input', { bubbles: true }));
-      wrap.querySelectorAll('.toggle-btn').forEach(x => x.classList.remove('active'));
+      wrap.querySelectorAll('.toggle-btn').forEach(x => { x.classList.remove('active'); x.setAttribute('aria-pressed', 'false'); });
       btn.classList.add('active');
+      btn.setAttribute('aria-pressed', 'true');
     });
     wrap.appendChild(btn);
   });

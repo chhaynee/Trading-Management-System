@@ -89,33 +89,59 @@ export function initials(str) {
   return str.split(/[\s\-_]+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('') || str.slice(0, 2).toUpperCase();
 }
 
+// Colours are tokens from css/tokens.css. `tone` is the name the chip, badge
+// and banner components take in data-tone; `color` is the vivid mark colour
+// (dots, chart marks), `bg` / `fg` the soft fill and its text ink.
 export const ACCOUNT_TYPES = {
-  'prop-challenge': { label: 'Prop Challenge', color: 'var(--gold)',  bg: 'rgba(245,158,11,0.14)',  fg: 'var(--gold)' },
-  'prop-instant':   { label: 'Prop Instant',   color: '#60A5FA',      bg: 'rgba(96,165,250,0.14)',  fg: '#93C5FD' },
-  'own-funds':      { label: 'Own Funds',      color: '#4ADE80',      bg: 'rgba(74,222,128,0.14)',  fg: '#86EFAC' },
-  'ea-robot':       { label: 'EA Robot',       color: '#A78BFA',      bg: 'rgba(167,139,250,0.16)', fg: '#C4B5FD' },
-  'backtest':       { label: 'Backtest',       color: '#06B6D4',      bg: 'rgba(6,182,212,0.14)',   fg: '#67E8F9' },
+  'prop-challenge': { label: 'Prop Challenge', tone: 'orange', color: 'var(--cat-2)', bg: 'var(--orange-soft)', fg: 'var(--orange-text)' },
+  'prop-instant':   { label: 'Prop Instant',   tone: 'blue',   color: 'var(--cat-1)', bg: 'var(--blue-soft)',   fg: 'var(--blue-text)' },
+  'own-funds':      { label: 'Own Funds',      tone: 'green',  color: 'var(--cat-3)', bg: 'var(--green-soft)',  fg: 'var(--green-text)' },
+  'ea-robot':       { label: 'EA Robot',       tone: 'purple', color: 'var(--cat-4)', bg: 'var(--purple-soft)', fg: 'var(--purple-text)' },
+  'backtest':       { label: 'Backtest',       tone: 'teal',   color: 'var(--cat-5)', bg: 'var(--teal-soft)',   fg: 'var(--teal-text)' },
 };
 
 export const ACCOUNT_STATUSES = {
-  'active': { label: 'Active', color: '#4ADE80' },
-  'paused': { label: 'Paused', color: '#FCD34D' },
-  'passed': { label: 'Passed', color: '#60A5FA' },
-  'funded': { label: 'Funded', color: '#F59E0B' },
-  'blown':  { label: 'Blown',  color: '#F87171' },
+  'active': { label: 'Active', tone: 'green',  color: 'var(--green)' },
+  'paused': { label: 'Paused', tone: 'yellow', color: 'var(--yellow)' },
+  'passed': { label: 'Passed', tone: 'blue',   color: 'var(--blue)' },
+  'funded': { label: 'Funded', tone: 'orange', color: 'var(--orange)' },
+  'blown':  { label: 'Blown',  tone: 'red',    color: 'var(--red)' },
 };
 
 export const ENTRY_METHODS = ['Order Block', 'Fair Value Gap', 'Break of Structure', 'Change of Character', 'Liquidity Sweep', 'Support / Resistance'];
 export const TIMEFRAMES    = ['M1', 'M5', 'M15', 'M30', 'H1', 'H4', 'D1', 'W1'];
 export const INSTRUMENTS   = ['XAU/USD', 'US30', 'NAS100', 'EUR/USD', 'GBP/USD', 'USD/JPY', 'BTC/USD'];
+
+// The colour a strategy is tagged with is stored on its record, so these are
+// data values, not styling: saved strategies hold exactly these strings. Pages
+// show a strategy colour only as a dot (.chip-dot / --chip-color), never as
+// text or as a tint built by string concatenation.
 export const STRATEGY_COLORS = ['#F59E0B', '#60A5FA', '#4ADE80', '#A78BFA', '#F472B6', '#FB923C', '#22D3EE', '#FDE68A'];
 
-/** Small inline sparkline from an array of numbers */
-export function sparkline(values, w = 120, h = 34, color = '#F59E0B') {
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+function svgNode(tag, attrs = {}) {
+  const node = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  return node;
+}
+
+/**
+ * Small inline sparkline from an array of numbers.
+ * The line and its area are drawn in the element's `color`: pass a CSS colour
+ * (a token such as 'var(--chart-pos)' works) or leave it out for the accent.
+ * Styling lives in css/components.css (.sparkline).
+ */
+export function sparkline(values, w = 120, h = 34, color = null) {
+  const svg = svgNode('svg', {
+    width: w, height: h, viewBox: `0 0 ${w} ${h}`, preserveAspectRatio: 'none',
+    class: 'sparkline', 'aria-hidden': 'true', focusable: 'false',
+  });
+  if (color) svg.style.setProperty('--spark-color', color);
   if (!values || values.length < 2) {
-    return el('svg', { width: w, height: h, viewBox: `0 0 ${w} ${h}`, class: 'sparkline empty' },
-      el('line', { x1: 0, y1: h/2, x2: w, y2: h/2, stroke: 'rgba(255,255,255,0.08)', 'stroke-dasharray': '2 3' })
-    );
+    svg.classList.add('empty');
+    svg.appendChild(svgNode('line', { class: 'sparkline-flat', x1: 0, y1: h / 2, x2: w, y2: h / 2 }));
+    return svg;
   }
   const min = Math.min(...values);
   const max = Math.max(...values);
@@ -123,16 +149,8 @@ export function sparkline(values, w = 120, h = 34, color = '#F59E0B') {
   const step = w / (values.length - 1);
   const pts = values.map((v, i) => [i * step, h - 2 - ((v - min) / range) * (h - 4)]);
   const d = 'M ' + pts.map(p => p.map(n => n.toFixed(1)).join(' ')).join(' L ');
-  const area = d + ` L ${w} ${h} L 0 ${h} Z`;
-  const svg = el('svg', { width: w, height: h, viewBox: `0 0 ${w} ${h}`, class: 'sparkline' });
-  svg.innerHTML = `
-    <defs><linearGradient id="sg-${Math.random().toString(36).slice(2)}" x1="0" x2="0" y1="0" y2="1">
-      <stop offset="0%" stop-color="${color}" stop-opacity="0.28"/>
-      <stop offset="100%" stop-color="${color}" stop-opacity="0"/>
-    </linearGradient></defs>
-    <path d="${area}" fill="${color}" fill-opacity="0.12"/>
-    <path d="${d}"    fill="none" stroke="${color}" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
-  `;
+  svg.appendChild(svgNode('path', { class: 'sparkline-area', d: d + ` L ${w} ${h} L 0 ${h} Z` }));
+  svg.appendChild(svgNode('path', { class: 'sparkline-line', d }));
   return svg;
 }
 
@@ -152,21 +170,326 @@ export function equityCurve(journals, startAt = 0) {
   return out;
 }
 
-/** Simple toast */
+// ── Icons ────────────────────────────────────────────────────────────────
+// One style: 24px grid, 1.75 stroke, round caps and joins, currentColor.
+// Solid parts (dots, triangles) opt in with class "f".
+const DOT = (cx, cy, r = 1) => `<circle class="f" cx="${cx}" cy="${cy}" r="${r}"/>`;
+const ICONS = {
+  // navigation
+  dashboard:  '<rect x="3.5" y="3.5" width="7" height="9" rx="1.75"/><rect x="13.5" y="3.5" width="7" height="5" rx="1.75"/><rect x="13.5" y="11.5" width="7" height="9" rx="1.75"/><rect x="3.5" y="15.5" width="7" height="5" rx="1.75"/>',
+  home:       '<path d="M4 10.8 12 4l8 6.8V19a1.5 1.5 0 0 1-1.5 1.5h-4v-6h-5v6h-4A1.5 1.5 0 0 1 4 19z"/>',
+  accounts:   '<rect x="3" y="7" width="18" height="13" rx="2.5"/><path d="M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7M3 12.5h18"/>',
+  strategies: '<path d="M12 6.6C10.4 5.1 7.9 4.5 4 4.5v13c3.9 0 6.4.6 8 2.1 1.6-1.5 4.1-2.1 8-2.1v-13c-3.9 0-6.4.6-8 2.1zM12 6.6v13"/>',
+  journal:    '<path d="M9 6.5h11M9 12h11M9 17.5h11"/>' + DOT(4.5, 6.5) + DOT(4.5, 12) + DOT(4.5, 17.5),
+  performance:'<path d="M4 4v16h16"/><path d="M8.5 16v-4M13 16V8M17.5 16v-6"/>',
+  calendar:   '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+  calculator: '<rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M8.5 7.5h7"/>' + DOT(8.5, 12, 0.6) + DOT(12, 12, 0.6) + DOT(15.5, 12, 0.6) + DOT(8.5, 16.5, 0.6) + DOT(12, 16.5, 0.6) + DOT(15.5, 16.5, 0.6),
+  target:     '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3.5"/><path d="M12 2v3.5M12 18.5V22M2 12h3.5M18.5 12H22"/>',
+  database:   '<ellipse cx="12" cy="6" rx="7.5" ry="3"/><path d="M4.5 6v6c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3V6M4.5 12v6c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3v-6"/>',
+  settings:   '<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/>',
+  sidebar:    '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9.5 4.5v15"/>',
+  menu:       '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  ellipsis:   DOT(5, 12, 1.1) + DOT(12, 12, 1.1) + DOT(19, 12, 1.1),
+  // actions
+  plus:       '<path d="M12 5v14M5 12h14"/>',
+  minus:      '<path d="M5 12h14"/>',
+  x:          '<path d="M6 6l12 12M18 6 6 18"/>',
+  check:      '<path d="M5 12.5 9.5 17 19 7.5"/>',
+  search:     '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.3-4.3"/>',
+  filter:     '<path d="M4 6.5h16M7 12h10M10 17.5h4"/>',
+  edit:       '<path d="M4 20h4L19.5 8.5l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>',
+  trash:      '<path d="M4.5 7h15M9.5 7V5a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v2M6.5 7l.8 11.2a2 2 0 0 0 2 1.8h5.4a2 2 0 0 0 2-1.8L17.5 7M10 11v5M14 11v5"/>',
+  upload:     '<path d="M12 15.5V4M7.5 8.5 12 4l4.5 4.5M5 15.5V18a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2.5"/>',
+  download:   '<path d="M12 4v11.5M7.5 11l4.5 4.5 4.5-4.5M5 15.5V18a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2.5"/>',
+  image:      '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m4 17 4.5-4.5 3.5 3.5 3-3 5 5"/>',
+  external:   '<path d="M14 4h6v6M20 4l-9 9M18 13.5V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4.5"/>',
+  expand:     '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
+  refresh:    '<path d="M19.5 12a7.5 7.5 0 0 1-13.2 4.9M4.5 12a7.5 7.5 0 0 1 13.2-4.9"/><path d="M18 3.5v4h-4M6 20.5v-4h4"/>',
+  grid:       '<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>',
+  sparkle:    '<path d="m12 3.5 2 5.5 5.5 2-5.5 2-2 5.5-2-5.5-5.5-2 5.5-2z"/>',
+  'clipboard-check': '<path d="M9 5H7.5A2.5 2.5 0 0 0 5 7.5v11A2.5 2.5 0 0 0 7.5 21h9a2.5 2.5 0 0 0 2.5-2.5v-11A2.5 2.5 0 0 0 16.5 5H15"/><rect x="9" y="3" width="6" height="4" rx="1.5"/><path d="m9 14 2 2 4-4"/>',
+  // arrows
+  'chevron-right':   '<path d="m9 5 7 7-7 7"/>',
+  'chevron-left':    '<path d="m15 5-7 7 7 7"/>',
+  'chevron-down':    '<path d="m5 9 7 7 7-7"/>',
+  'chevron-up':      '<path d="m5 15 7-7 7 7"/>',
+  'chevron-up-down': '<path d="m8 9 4-4 4 4M8 15l4 4 4-4"/>',
+  'arrow-up':        '<path d="M12 19V5M6 11l6-6 6 6"/>',
+  'arrow-down':      '<path d="M12 5v14M6 13l6 6 6-6"/>',
+  'arrow-up-right':  '<path d="M7 17 17 7M9 7h8v8"/>',
+  'triangle-up':     '<path class="f" d="M12 6.5 19 17H5z"/>',
+  'triangle-down':   '<path class="f" d="M12 17.5 5 7h14z"/>',
+  // status
+  info:           '<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5"/>' + DOT(12, 7.75, 0.5),
+  warning:        '<path d="M12 4 2.8 19.5h18.4z"/><path d="M12 10v4.5"/>' + DOT(12, 16.9, 0.5),
+  'check-circle': '<circle cx="12" cy="12" r="9"/><path d="m8 12.5 3 3 5-6"/>',
+  'x-circle':     '<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/>',
+};
+// Names older call sites use.
+const ICON_ALIASES = { close: 'x', chevron: 'chevron-right', 'alert-triangle': 'warning', sniper: 'target', more: 'ellipsis', list: 'journal', data: 'database' };
+
+/**
+ * Markup for one icon, for `el('span', { html: iconSVG('plus') })`.
+ * Returns '' for a name that does not exist, so `iconSVG(name) || fallback` works.
+ */
+export function iconSVG(name, size = 16) {
+  const body = ICONS[ICON_ALIASES[name] || name];
+  if (!body) return '';
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${body.replaceAll('class="f"', 'fill="currentColor"')}</svg>`;
+}
+
+/** An icon as an element: `icon('plus')`. */
+export function icon(name, size = 16) {
+  return el('span', { class: 'icon', 'aria-hidden': 'true', html: iconSVG(name, size) });
+}
+
+// ── Overlay plumbing shared by sheets, alerts and popovers ───────────────
+const FOCUSABLE = 'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
+
+function focusableIn(root) {
+  return Array.from(root.querySelectorAll(FOCUSABLE)).filter(node => node.getClientRects().length || node === document.activeElement);
+}
+
+function asNodes(content) {
+  return (Array.isArray(content) ? content : [content]).flat().filter(c => c !== null && c !== undefined && c !== false);
+}
+
+function popoverIsOpen(node) {
+  if (!node.isConnected) return false;
+  try { if (node.matches(':popover-open')) return true; } catch { /* no Popover API */ }
+  return 'fallbackOpen' in node.dataset;   // opened by openPopover() without the Popover API
+}
+
+/** True while something sits above sheets: a confirm dialog, the lightbox or an open popover. */
+export function overlayAbove() {
+  if (document.querySelector('.alert-overlay, .lightbox')) return true;
+  return Array.from(document.querySelectorAll('[popover], [data-fallback-open]')).some(popoverIsOpen);
+}
+
+/** The sheet (or older detail modal) nearest the viewer. */
+export function topSheetOverlay() {
+  const all = document.querySelectorAll('.sheet-overlay, .bt-detail-overlay');
+  return all[all.length - 1] || null;
+}
+
+let overlaySeq = 0;
+
+/** Glass pill at the top of the window (above the tab bar on phones). */
 let toastTimer = null;
 export function toast(msg, kind = '') {
   let t = document.querySelector('.toast');
   if (!t) {
-    t = document.createElement('div');
-    t.className = 'toast';
-    t.setAttribute('role', 'status');
-    t.setAttribute('aria-live', 'polite');
+    t = el('div', { role: 'status', 'aria-live': 'polite' });
     document.body.appendChild(t);
   }
-  t.textContent = msg;
-  t.className = 'toast show ' + kind;
+  const mark = kind === 'success' ? 'check-circle' : kind === 'error' ? 'warning' : '';
+  t.replaceChildren(...asNodes([
+    mark ? el('span', { class: 'toast-icon', html: iconSVG(mark) }) : null,
+    el('span', {}, String(msg)),
+  ]));
+  t.className = 'toast show' + (kind ? ' ' + kind : '');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.classList.remove('show'), 2400);
+}
+
+/**
+ * A modal sheet: centred on desktop, docked to the bottom on the compact shell.
+ * Traps focus, closes on Esc and on a backdrop click when `dismissible`,
+ * returns focus to the opener and locks page scroll while it is open.
+ *
+ * @param {Object} opts
+ * @param {string} opts.title
+ * @param {Node|string|Array} [opts.content]   Goes into the scrolling body.
+ * @param {Node|Array} [opts.footer]           Action buttons; right-aligned.
+ * @param {'sm'|'md'|'lg'|'xl'} [opts.size]    420 / 560 / 760 / 1040px wide.
+ * @param {string} [opts.className]            Extra classes for the sheet.
+ * @param {boolean} [opts.dismissible]         false: only close() closes it.
+ * @param {(result:any) => void} [opts.onClose]
+ * @returns {{ overlay, sheet, body, footer, setTitle(text), close(result) }}
+ */
+export function openSheet({ title = '', content = null, footer = null, size = 'md', className = '', dismissible = true, onClose } = {}) {
+  const titleId = 'sheet-title-' + (++overlaySeq);
+  const titleEl = el('h2', { class: 'sheet-title', id: titleId }, title);
+  const closeBtn = dismissible
+    ? el('button', { class: 'icon-btn', 'aria-label': 'Close', onClick: () => close() }, el('span', { html: iconSVG('x') }))
+    : null;
+  const body = el('div', { class: 'sheet-body' }, ...asNodes(content));
+  const foot = el('footer', { class: 'sheet-foot' }, ...asNodes(footer));
+  const sheet = el('div', {
+    class: 'sheet' + (className ? ' ' + className : ''),
+    role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': titleId, 'data-size': size, tabindex: '-1',
+  }, el('header', { class: 'sheet-head' }, titleEl, closeBtn), body, foot);
+  const overlay = el('div', { class: 'sheet-overlay' }, sheet);
+
+  let closed = false;
+  const prevFocus = document.activeElement;
+  const prevOverflow = document.body.style.overflow;
+
+  function close(result) {
+    if (closed) return;
+    closed = true;
+    document.removeEventListener('keydown', onKey, true);
+    overlay.classList.remove('open');
+    overlay.inert = true;
+    document.body.style.overflow = prevOverflow;
+    if (prevFocus && prevFocus.isConnected && typeof prevFocus.focus === 'function') prevFocus.focus();
+    setTimeout(() => overlay.remove(), 220);
+    onClose?.(result);
+  }
+
+  function onKey(e) {
+    // Whatever is stacked above this sheet handles its own keys first.
+    if (overlayAbove() || topSheetOverlay() !== overlay) return;
+    if (e.key === 'Escape') {
+      if (!dismissible) return;
+      e.preventDefault();
+      close();
+      return;
+    }
+    if (e.key !== 'Tab') return;
+    const items = focusableIn(sheet);
+    const active = document.activeElement;
+    if (!items.length) { e.preventDefault(); sheet.focus(); return; }
+    const first = items[0];
+    const last = items[items.length - 1];
+    if (!sheet.contains(active)) { e.preventDefault(); first.focus(); }
+    else if (e.shiftKey && (active === first || active === sheet)) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && active === last) { e.preventDefault(); first.focus(); }
+  }
+
+  overlay.addEventListener('click', (e) => { if (dismissible && e.target === overlay) close(); });
+  document.addEventListener('keydown', onKey, true);
+  document.body.style.overflow = 'hidden';
+  document.body.appendChild(overlay);
+  requestAnimationFrame(() => {
+    overlay.classList.add('open');
+    const target = sheet.querySelector('[autofocus]') || focusableIn(body)[0] || focusableIn(foot)[0] || closeBtn || sheet;
+    target.focus();
+  });
+
+  return { overlay, sheet, body, footer: foot, setTitle(text) { titleEl.textContent = text; }, close };
+}
+
+// ── Popover ──────────────────────────────────────────────────────────────
+const openPopovers = new WeakMap();   // anchor → { handle, isOpen } of the popover it has open
+const dismissedAt = new WeakMap();    // anchor → when its popover last closed
+
+/**
+ * A small floating panel next to `anchor` (menus, option panels).
+ * Uses the native Popover API, so a click outside or Esc closes it. Calling it
+ * again for an anchor whose popover is open closes that popover (toggle).
+ *
+ * @param {Element} anchor
+ * @param {Node|string|Array} content
+ * @param {Object} [opts]
+ * @param {'bottom-start'|'bottom-end'|'bottom'|'top-start'|'top-end'|'top'} [opts.placement]
+ * @param {string} [opts.className]
+ * @param {() => void} [opts.onClose]
+ * @returns {{ el: HTMLElement, close(): void }}
+ */
+export function openPopover(anchor, content, { placement = 'bottom-start', className = '', onClose } = {}) {
+  const existing = openPopovers.get(anchor);
+  if (existing) {
+    const wasOpen = existing.isOpen();
+    existing.handle.close();
+    if (wasOpen) return existing.handle;
+  }
+
+  const node = el('div', { class: 'popover' + (className ? ' ' + className : ''), 'data-placement': placement }, ...asNodes(content));
+  const handle = { el: node, close };
+  // A click on the anchor first light-dismisses its open popover; that same
+  // click must not open a new one.
+  if (performance.now() - (dismissedAt.get(anchor) ?? -Infinity) < 250) return handle;
+
+  const native = typeof node.showPopover === 'function';
+  const tethered = native && typeof CSS !== 'undefined' && CSS.supports('position-area: block-end') && CSS.supports('anchor-name: --a');
+  const prevAnchorName = anchor.style.getPropertyValue('anchor-name');
+  let closed = false;
+
+  function place() {
+    const a = anchor.getBoundingClientRect();
+    const w = node.offsetWidth;
+    const h = node.offsetHeight;
+    const gap = 6;
+    const pad = 8;
+    const vw = document.documentElement.clientWidth;
+    const vh = window.innerHeight;
+    const [side, align = 'center'] = placement.split('-');
+    const below = a.bottom + gap;
+    const above = a.top - h - gap;
+    let top = side === 'top' ? above : below;
+    if (side !== 'top' && below + h > vh - pad && above >= pad) top = above;
+    if (side === 'top' && above < pad && below + h <= vh - pad) top = below;
+    let left = align === 'start' ? a.left : align === 'end' ? a.right - w : a.left + (a.width - w) / 2;
+    left = Math.max(pad, Math.min(left, vw - w - pad));
+    top = Math.max(pad, Math.min(top, vh - h - pad));
+    node.style.left = left + 'px';
+    node.style.top = top + 'px';
+  }
+
+  function cleanup() {
+    if (closed) return;
+    closed = true;
+    if (openPopovers.get(anchor)?.handle === handle) openPopovers.delete(anchor);
+    anchor.setAttribute('aria-expanded', 'false');
+    if (tethered) {
+      if (prevAnchorName) anchor.style.setProperty('anchor-name', prevAnchorName);
+      else anchor.style.removeProperty('anchor-name');
+    }
+    window.removeEventListener('resize', place);
+    window.removeEventListener('scroll', place, true);
+    document.removeEventListener('pointerdown', onOutside, true);
+    document.removeEventListener('keydown', onEsc, true);
+    // Leave time for the closing transition, then drop the node.
+    setTimeout(() => node.remove(), 220);
+    onClose?.();
+  }
+
+  function close() {
+    if (closed) return;
+    if (native && popoverIsOpen(node)) { node.hidePopover(); return; }   // → beforetoggle → cleanup
+    dismissedAt.set(anchor, performance.now());
+    node.classList.remove('open');
+    delete node.dataset.fallbackOpen;
+    cleanup();
+  }
+
+  // Light dismiss for browsers without the Popover API.
+  function onOutside(e) { if (!node.contains(e.target) && !anchor.contains(e.target)) close(); }
+  function onEsc(e) { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); anchor.focus?.(); } }
+
+  // Inside a dialog the popover joins it, so the dialog's focus trap includes it.
+  (anchor.closest('.sheet, .bt-detail-modal') || document.body).appendChild(node);
+  anchor.setAttribute('aria-expanded', 'true');
+  openPopovers.set(anchor, { handle, isOpen: () => !closed && popoverIsOpen(node) });
+
+  if (tethered) {
+    const name = '--popover-anchor-' + (++overlaySeq);
+    anchor.style.setProperty('anchor-name', name);
+    node.style.setProperty('position-anchor', name);
+    node.classList.add('is-anchored');
+  } else {
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, true);
+  }
+
+  if (native) {
+    node.setAttribute('popover', 'auto');
+    node.addEventListener('beforetoggle', (e) => {
+      if (e.newState !== 'closed') return;
+      dismissedAt.set(anchor, performance.now());
+      cleanup();
+    });
+    try { node.showPopover({ source: anchor }); } catch { node.showPopover(); }
+  } else {
+    node.classList.add('open');
+    node.dataset.fallbackOpen = '';
+    document.addEventListener('pointerdown', onOutside, true);
+    document.addEventListener('keydown', onEsc, true);
+  }
+  if (!tethered) place();
+
+  return handle;
 }
 
 /**
@@ -187,7 +510,6 @@ export function confirmDialog({
       if (settled) return;
       settled = true;
       overlay.classList.remove('open');
-      panel.classList.remove('open');
       document.removeEventListener('keydown', onKey, true);
       document.body.style.overflow = prevOverflow;
       setTimeout(() => {
@@ -197,21 +519,18 @@ export function confirmDialog({
       }, 180);
     }
 
-    const titleId = 'confirm-' + Math.random().toString(36).slice(2);
-    const titleEl   = el('h3', { class: 'cd-title', id: titleId }, title);
-    const messageEl = message ? el('p', { class: 'cd-message', id: titleId + '-description' }, message) : null;
+    const titleId = 'confirm-' + (++overlaySeq);
+    const titleEl   = el('h2', { class: 'alert-title', id: titleId }, title);
+    const messageEl = message ? el('p', { class: 'alert-message', id: titleId + '-description' }, message) : null;
 
-    const cancelBtn = el('button', { type: 'button', class: 'cd-btn cd-btn-ghost' }, cancelLabel);
+    const cancelBtn = el('button', { type: 'button', class: 'btn' }, cancelLabel);
     cancelBtn.addEventListener('click', () => settle(false));
 
-    const confirmBtn = el('button', {
-      type: 'button',
-      class: 'cd-btn ' + (danger ? 'cd-btn-danger' : 'cd-btn-primary'),
-    }, confirmLabel);
+    const confirmBtn = el('button', { type: 'button', class: 'btn ' + (danger ? 'btn-danger' : 'btn-primary') }, confirmLabel);
     confirmBtn.addEventListener('click', () => settle(true));
 
     const panel = el('div', {
-      class: 'cd-panel',
+      class: 'alert',
       role: 'alertdialog',
       'aria-modal': 'true',
       'aria-labelledby': titleId,
@@ -219,10 +538,10 @@ export function confirmDialog({
     },
       titleEl,
       messageEl,
-      el('div', { class: 'cd-actions' }, cancelBtn, confirmBtn),
+      el('div', { class: 'alert-actions' }, cancelBtn, confirmBtn),
     );
 
-    const overlay = el('div', { class: 'cd-overlay' }, panel);
+    const overlay = el('div', { class: 'alert-overlay' }, panel);
     overlay.addEventListener('click', (e) => { if (e.target === overlay) settle(false); });
 
     const prevFocus = document.activeElement;
@@ -242,7 +561,6 @@ export function confirmDialog({
     document.body.appendChild(overlay);
     requestAnimationFrame(() => {
       overlay.classList.add('open');
-      panel.classList.add('open');
       (danger ? cancelBtn : confirmBtn).focus();
     });
   });
@@ -267,10 +585,10 @@ export function imageLightbox(src, alt = '') {
     const MIN_SCALE = 1;
     const MAX_SCALE = 8;
 
-    const img = el('img', { class: 'lb-image', src, alt, draggable: 'false' });
+    const img = el('img', { class: 'lightbox-image', src, alt, draggable: 'false' });
     function applyTransform() {
       img.style.transform = `translate(${panX}px, ${panY}px) scale(${scale})`;
-      img.classList.toggle('lb-zoomed', scale > 1);
+      img.classList.toggle('is-zoomed', scale > 1);
     }
 
     const setScale = (next, anchorX = null, anchorY = null) => {
@@ -312,42 +630,42 @@ export function imageLightbox(src, alt = '') {
       if (scale <= 1) return;
       dragging = true;
       dragStart = { x: e.clientX - panX, y: e.clientY - panY };
-      img.classList.add('lb-dragging');
+      img.classList.add('is-dragging');
       e.preventDefault();
     });
-    window.addEventListener('mousemove', (e) => {
+    const onMove = (e) => {
       if (!dragging) return;
       panX = e.clientX - dragStart.x;
       panY = e.clientY - dragStart.y;
       applyTransform();
-    });
-    window.addEventListener('mouseup', () => {
+    };
+    const onUp = () => {
       if (!dragging) return;
       dragging = false;
-      img.classList.remove('lb-dragging');
-    });
+      img.classList.remove('is-dragging');
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
 
-    // Toolbar (zoom out · % · zoom in · reset · close)
-    pctEl = el('span', { class: 'lb-pct' }, '100%');
-    const btnOut   = el('button', { class: 'lb-btn', type: 'button', 'aria-label': 'Zoom out' }, '−');
-    const btnIn    = el('button', { class: 'lb-btn', type: 'button', 'aria-label': 'Zoom in'  }, '+');
-    const btnReset = el('button', { class: 'lb-btn lb-btn-reset', type: 'button', 'aria-label': 'Reset zoom' }, 'Reset');
-    const btnClose = el('button', { class: 'lb-btn lb-btn-close', type: 'button', 'aria-label': 'Close' },
-      el('span', { html: '<svg width="16" height="16" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg>' })
-    );
+    // Controls: zoom out · % · zoom in · reset · close
+    pctEl = el('span', { class: 'lightbox-zoom', 'aria-live': 'polite' }, '100%');
+    const btnOut   = el('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Zoom out' }, el('span', { html: iconSVG('minus') }));
+    const btnIn    = el('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Zoom in'  }, el('span', { html: iconSVG('plus') }));
+    const btnReset = el('button', { class: 'btn btn-ghost btn-sm', type: 'button', 'aria-label': 'Reset zoom' }, 'Reset');
+    const btnClose = el('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Close' }, el('span', { html: iconSVG('x') }));
     btnOut.addEventListener('click',   () => zoomOut(window.innerWidth/2, window.innerHeight/2));
     btnIn.addEventListener('click',    () => zoomIn(window.innerWidth/2, window.innerHeight/2));
     btnReset.addEventListener('click', () => reset());
     btnClose.addEventListener('click', () => close());
 
-    const toolbar = el('div', { class: 'lb-toolbar', onClick: (e) => e.stopPropagation() },
-      btnOut, pctEl, btnIn, btnReset, btnClose,
+    const toolbar = el('div', { class: 'lightbox-bar', onClick: (e) => e.stopPropagation() },
+      btnOut, pctEl, btnIn, btnReset, el('span', { class: 'lightbox-bar-sep', 'aria-hidden': 'true' }), btnClose,
     );
 
-    const stage = el('div', { class: 'lb-stage' }, img);
+    const stage = el('div', { class: 'lightbox-stage' }, img);
     stage.addEventListener('click', (e) => { if (e.target === stage) close(); });
 
-    const overlay = el('div', { class: 'lb-overlay', role: 'dialog', 'aria-modal': 'true', 'aria-label': alt || 'Image viewer' },
+    const overlay = el('div', { class: 'lightbox', role: 'dialog', 'aria-modal': 'true', 'aria-label': alt || 'Image viewer' },
       stage,
       toolbar,
     );
@@ -367,6 +685,8 @@ export function imageLightbox(src, alt = '') {
 
     function close() {
       document.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
       overlay.classList.remove('open');
       document.body.style.overflow = prevOverflow;
       setTimeout(() => {
@@ -384,33 +704,12 @@ export function imageLightbox(src, alt = '') {
   });
 }
 
-export function iconSVG(name) {
-  const icons = {
-    dashboard: '<path d="M3 13h8V3H3zM13 21h8V11h-8zM3 21h8v-6H3zM13 3v6h8V3z"/>',
-    accounts:  '<path d="M20 7h-3V5a3 3 0 0 0-3-3h-4a3 3 0 0 0-3 3v2H4a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1zM9 5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2H9z"/>',
-    strategies:'<path d="M12 2 4 7v6c0 4.4 3 8 8 9 5-1 8-4.6 8-9V7zm0 10h6c-.5 3.1-2.7 5.5-6 6.4z"/>',
-    journal:'<path d="M4 4h4v4H4zm6 0h10v4H10zM4 10h4v4H4zm6 0h10v4H10zM4 16h4v4H4zm6 0h10v4H10z"/>',
-    calendar:'<rect x="3" y="5" width="18" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 10h18M8 3v4M16 3v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
-    calculator:'<path d="M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm0 4v3h10V6zm0 5v2h3v-2zm5 0v2h3v-2zm-5 4v2h3v-2zm5 0v2h3v-2z"/>',
-    plus:      '<path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/>',
-    close:     '<path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/>',
-    edit:      '<path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75z"/>',
-    trash:     '<path d="M6 7h12v13a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2zm3-3h6l1 2H8z"/>',
-    upload:    '<path d="M12 3v12m0-12-4 4m4-4 4 4M5 17v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
-    search:    '<circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 20l-3.5-3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
-    chevron:   '<path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
-    expand:    '<path d="M4 4h6M4 4v6M20 4h-6M20 4v6M4 20h6M4 20v-6M20 20h-6M20 20v-6" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/>',
-    check:     '<path d="M5 12l5 5L20 7" stroke="currentColor" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
-    sparkle:   '<path d="M12 2l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/>',
-    filter:    '<path d="M3 5h18M6 12h12M10 19h4" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/>',
-    menu:      '<path d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/>',
-    'clipboard-check': '<path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M9 5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v0a2 2 0 0 1-2 2h-2a2 2 0 0 1-2-2v0z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="m9 14 2 2 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>',
-  };
-  return `<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${icons[name] || ''}</svg>`;
-}
-
+/**
+ * A native <select> with the pop-up button look. `control.setValue(v)` sets it
+ * without firing `onSelect`.
+ */
 export function customSelect(options, activeValue, onSelect) {
-  const control = el('select', { class: 'pnl-select native-select', 'aria-label': 'Choose an option' },
+  const control = el('select', { class: 'select native-select', 'aria-label': 'Choose an option' },
     ...options.map(option => el('option', { value: option.value }, option.label))
   );
   control.value = String(activeValue ?? options[0]?.value ?? '');

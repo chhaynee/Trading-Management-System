@@ -1,257 +1,335 @@
-/* ── Account cards ─────────────────────────────────── */
-.account-card {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 18px 20px;
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  cursor: pointer;
-  transition: transform 0.2s var(--ease), border-color 0.2s var(--ease), box-shadow 0.2s var(--ease);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  position: relative;
-}
-.account-card:hover {
-  transform: translateY(-2px);
-  border-color: rgba(245, 158, 11, 0.3);
-  box-shadow: 0 10px 24px -12px rgba(0,0,0,0.5);
-}
-.account-card.is-active {
-  border-color: var(--gold-dim);
-  background: var(--gold-glow-soft);
-  box-shadow: 0 0 0 1px var(--gold-dim) inset;
-}
-.account-card-top {
-  display: flex; align-items: center; gap: 12px;
-}
-.account-avatar {
-  width: 38px; height: 38px;
-  border-radius: 10px;
-  display: flex; align-items: center; justify-content: center;
-  font-size: 12px; font-weight: 700;
-  letter-spacing: 0.02em;
-  flex-shrink: 0;
-}
-.account-meta { flex: 1; min-width: 0; }
-.account-name {
-  font-size: 14px; font-weight: 600;
-  color: var(--text);
-  letter-spacing: -0.01em;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-.account-company { font-size: 11px; color: var(--hint); margin-top: 2px; }
-.account-status { display: flex; align-items: center; gap: 6px; }
-.status-dot {
-  width: 7px; height: 7px; border-radius: 50%;
-  box-shadow: 0 0 8px currentColor;
-}
-.status-label { font-size: 10px; color: var(--muted); letter-spacing: 0.04em; }
+/* Accounts: the list (scope bar, filters, cards) and the account detail page.
+   Components come from components.css / forms.css; this file only lays out
+   what is specific to the page. */
 
-.account-balance-row {
-  display: flex; align-items: baseline; justify-content: space-between;
-  gap: 10px;
-}
-.balance-main {
-  font-size: 24px; font-weight: 700;
-  color: var(--gold);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.03em;
-}
-.balance-delta {
-  font-size: 12px; font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-.balance-delta.pos { color: var(--green); }
-.balance-delta.neg { color: var(--red); }
+@layer pages {
 
-.balance-bar {
-  height: 5px;
-  background: rgba(255,255,255,0.05);
-  border-radius: 4px;
-  overflow: hidden;
-  margin: 8px 0 6px;
-}
-.balance-bar-fill { height: 100%; transition: width 0.3s var(--ease); }
-.balance-foot {
-  display: flex; justify-content: space-between;
-  font-size: 10.5px;
-  color: var(--hint);
-  font-variant-numeric: tabular-nums;
-}
+  /* ── Filter bar ──────────────────────────────────────────────────────── */
 
-.strategy-chips {
-  display: flex; flex-wrap: wrap; gap: 4px;
-  margin-top: 4px;
-}
-.strategy-chips.empty {
-  font-size: 11px; color: var(--hint); font-style: italic;
-}
-.strategy-chip {
-  font-size: 10.5px;
-  font-weight: 600;
-  padding: 3px 8px;
-  border-radius: 6px;
-  border: 1px solid var(--border2);
-  background: var(--surface);
-  color: var(--muted);
-  letter-spacing: 0.01em;
-}
-.strategy-chip.more { background: var(--surface); }
+  /* The status scope bar keeps its natural width and scrolls sideways when
+     the row is too narrow for it. The padding leaves room for focus rings. */
+  .accounts-scope {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: calc(100% + 6px);
+    margin: -3px;
+    padding: 3px;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    scrollbar-width: none;
+  }
 
-.card-actions {
-  display: flex; justify-content: space-between; align-items: center;
-  gap: 8px;
-  margin-top: 4px;
-  padding-top: 10px;
-  border-top: 1px solid var(--border);
-}
-.active-pill {
-  font-size: 10px;
-  color: var(--gold);
-  background: var(--gold-glow);
-  padding: 4px 10px;
-  border-radius: 999px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  border: 1px solid var(--gold-dim);
-}
+  .accounts-scope::-webkit-scrollbar {
+    display: none;
+  }
 
-/* Account lifecycle is separate from the workspace's selected account. */
-[data-page="accounts"] [data-status] { --account-state: var(--muted); }
-[data-page="accounts"] [data-status="active"] { --account-state: var(--green); }
-[data-page="accounts"] [data-status="paused"],
-[data-page="accounts"] [data-status="funded"] { --account-state: var(--gold); }
-[data-page="accounts"] [data-status="passed"] { --account-state: var(--blue); }
-[data-page="accounts"] [data-status="blown"] { --account-state: var(--red); }
+  .accounts-scope-track {
+    max-width: none;
+  }
 
-.account-status-filters {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 8px;
-  margin-bottom: 20px;
-}
-.account-status-filter {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 9px;
-  min-width: 0;
-  padding: 14px 16px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  color: var(--muted);
-  text-align: left;
-  cursor: pointer;
-  transition: background-color 0.15s, border-color 0.15s;
-}
-.account-status-filter:hover { background: var(--surface2); border-color: var(--border2); }
-.account-status-filter[aria-pressed="true"] {
-  background: color-mix(in srgb, var(--account-state) 9%, var(--panel));
-  border-color: var(--account-state);
-  box-shadow: inset 0 -2px var(--account-state);
-}
-.account-status-filter-label { display: flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 500; }
-.account-state-icon { display: inline-flex; flex-shrink: 0; color: var(--account-state); }
-.account-status-count { color: var(--text); font-size: 25px; line-height: 1.1; font-weight: 650; font-variant-numeric: tabular-nums; }
-.accounts-toolbar {
-  padding: 18px 20px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-}
-.accounts-search-row { display: grid; grid-template-columns: minmax(0, 1fr) 190px; gap: 16px; }
-.accounts-search-field, .accounts-filter-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.accounts-search-field > span:first-child, .accounts-filter-field > span { font-size: 12px; color: var(--muted); font-weight: 500; }
-.accounts-search-input { position: relative; display: flex; }
-.accounts-search-input > span { position: absolute; top: 0; bottom: 0; left: 12px; display: flex; align-items: center; color: var(--hint); pointer-events: none; }
-.accounts-search-input .text-input { padding-left: 38px; width: 100%; }
-.accounts-filter-details { margin-top: 16px; }
-.accounts-filter-details > summary {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-height: 36px;
-  width: fit-content;
-  border-radius: 4px;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 600;
-  list-style: none;
-  cursor: pointer;
-}
-.accounts-filter-details > summary::-webkit-details-marker { display: none; }
-.accounts-filter-details > summary > span:first-child { display: inline-flex; }
-.accounts-filter-details > summary::after { content: '+'; font-size: 16px; margin-left: 3px; }
-.accounts-filter-details[open] > summary::after { content: '−'; }
-.accounts-filter-details > summary:hover { color: var(--text); }
-.accounts-filter-fields { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; padding-top: 8px; }
-.accounts-results-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 56px; padding: 8px 0; }
-.accounts-result-count { font-size: 12px; color: var(--muted); }
-.accounts-results-head [hidden] { display: none; }
-.accounts-results .empty-state { padding: 48px 20px; border: 1px dashed var(--border2); border-radius: var(--radius); }
+  .accounts-scope-count {
+    font-weight: var(--fw-regular);
+  }
 
-.account-portfolio-card { border-top: 3px solid var(--account-state); }
-.account-portfolio-card.is-active { border-top-color: var(--account-state); }
-.account-portfolio-card:hover { border-color: var(--account-state); }
-.account-card-state { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 4px; }
-.account-status-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  width: fit-content;
-  padding: 4px 9px;
-  border: 1px solid color-mix(in srgb, var(--account-state) 35%, transparent);
-  border-radius: 6px;
-  color: var(--account-state);
-  background: color-mix(in srgb, var(--account-state) 9%, transparent);
-  font-size: 12px;
-  font-weight: 650;
-  line-height: 1.5;
-  white-space: nowrap;
-}
-.account-selected { display: inline-flex; align-items: center; gap: 4px; color: var(--gold); font-size: 12px; }
-.account-selected > span, .account-review-link > span { display: inline-flex; }
-.account-portfolio-card .account-card-top { align-items: flex-start; flex-wrap: nowrap; }
-.account-portfolio-card .account-card-top .account-meta { flex: 1; }
-.account-portfolio-card .account-name { white-space: normal; line-height: 1.5; font-size: 14px; }
-.account-name-link { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: inherit; text-decoration: none; }
-.account-name-link::after { content: ''; position: absolute; inset: 0; border-radius: var(--radius); }
-.account-name-link:focus-visible { outline: none; }
-.account-name-link:focus-visible::after { outline: 2px solid var(--focus-ring); outline-offset: 4px; }
-.account-portfolio-card .card-actions button { position: relative; z-index: 1; }
-.account-portfolio-card .card-actions { margin-top: auto; }
-.account-tags { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
-.account-tags .account-type-tag { background: var(--surface2); color: var(--muted); font-size: 11px; letter-spacing: 0; text-transform: none; padding: 3px 8px; }
-.account-phase-tag { font-size: 11px; color: var(--muted); }
-.account-balance-label { margin-top: 6px; margin-bottom: -8px; font-size: 12px; color: var(--muted); }
-.account-portfolio-card .balance-main { color: var(--text); }
-.account-portfolio-card .balance-bar { margin: 4px 0 0; }
-.account-review-link { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; color: var(--muted); }
+  .accounts-filter-select {
+    flex: 0 1 auto;
+    width: auto;
+  }
 
-@media (max-width: 1100px) {
-  .account-status-filter { padding: 12px; }
-  .account-status-filter-label { gap: 5px; flex-wrap: wrap; }
-  .accounts-filter-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-@media (max-width: 768px) {
-  .account-status-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 16px; }
-  .account-status-filter { flex-direction: row; align-items: center; justify-content: space-between; gap: 5px; min-height: 54px; }
-  .account-status-count { font-size: 20px; }
-  .account-status-filter-label { flex-wrap: nowrap; }
-  .accounts-toolbar { padding: 14px; }
-  .accounts-search-row { grid-template-columns: minmax(0, 1fr); gap: 12px; }
-  .accounts-filter-details > summary { min-height: 44px; }
-  .account-portfolio-card .btn { min-height: 44px; }
-}
-@media (max-width: 420px) {
-  .account-status-filter { flex-direction: column; align-items: flex-start; padding: 10px 12px; gap: 7px; }
-  .accounts-filter-fields { grid-template-columns: minmax(0, 1fr); gap: 12px; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .account-card, .account-status-filter, .balance-bar-fill { transition: none; }
-  .account-card:hover { transform: none; }
+  /* The four extra selects: a row of their own inside the filter bar. */
+  .accounts-more-filters {
+    flex: 1 1 100%;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-2) var(--sp-3);
+  }
+
+  .accounts-more-filters > .accounts-filter-select {
+    flex: 0 1 200px;
+  }
+
+  /* ── Account card ────────────────────────────────────────────────────── */
+
+  .account-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-4);
+  }
+
+  .account-card-head {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--sp-3);
+  }
+
+  .account-card-id {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .account-card-name {
+    font-size: var(--fs-headline);
+    font-weight: var(--fw-semibold);
+    line-height: 1.3;
+    letter-spacing: 0;
+    text-wrap: wrap;
+  }
+
+  /* The name is the card's link; its hit area covers the whole card, so the
+     card needs no click handler and the button inside stays a real button. */
+  .account-card-link {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+  }
+
+  .account-card-link::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: var(--radius-lg);
+  }
+
+  .account-card-link:focus-visible {
+    outline: none;
+  }
+
+  .account-card-link:focus-visible::after {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  .account-card-sub {
+    margin-top: 2px;
+    overflow: hidden;
+    color: var(--text-2);
+    font-size: var(--fs-subhead);
+    font-variant-numeric: tabular-nums;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .account-card-figure {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 var(--sp-3);
+    font-size: var(--fs-subhead);
+  }
+
+  .account-card-foot {
+    flex-wrap: nowrap;
+    min-height: var(--control-h-sm);
+    margin-top: auto;
+  }
+
+  .account-card-type {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--text-2);
+    font-size: var(--fs-footnote);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Above the card-wide link. */
+  .account-card-action {
+    z-index: 1;
+    flex-shrink: 0;
+  }
+
+  /* ── Meters: used amount next to its limit ───────────────────────────── */
+
+  .account-meters {
+    display: grid;
+    gap: var(--sp-3);
+  }
+
+  .account-meter {
+    display: grid;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .account-meter-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0 var(--sp-3);
+    color: var(--text-2);
+    font-size: var(--fs-footnote);
+  }
+
+  .account-meter-label {
+    color: var(--text);
+    font-weight: var(--fw-medium);
+  }
+
+  /* ── Detail: toolbar ─────────────────────────────────────────────────── */
+
+  /* Back link above the title, actions centred beside both. On phones the
+     actions share the first row with the back link, as in an iOS nav bar. */
+  .account-detail-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "back actions"
+      "title actions";
+    align-items: center;
+    gap: 0 var(--sp-4);
+  }
+
+  .account-detail-back {
+    grid-area: back;
+    justify-self: start;
+  }
+
+  .account-detail-title {
+    grid-area: title;
+  }
+
+  .account-detail-actions {
+    grid-area: actions;
+    flex-wrap: nowrap;
+  }
+
+  /* ── Detail: content ─────────────────────────────────────────────────── */
+
+  .account-detail {
+    display: grid;
+    gap: var(--gap);
+    margin-bottom: var(--sp-8);
+  }
+
+  .account-detail > * {
+    min-width: 0;
+  }
+
+  .account-detail-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    gap: var(--gap);
+  }
+
+  .account-detail-grid > :only-child {
+    grid-column: 1 / -1;
+  }
+
+  .account-meters-wide {
+    grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+    gap: var(--sp-4) var(--sp-6);
+  }
+
+  .account-rule-chips:not(:first-child) {
+    margin-top: var(--sp-4);
+  }
+
+  .account-equity > svg {
+    width: 100%;
+    height: 180px;
+  }
+
+  .account-trades-count {
+    margin-left: var(--sp-2);
+    color: var(--text-2);
+    font-weight: var(--fw-regular);
+  }
+
+  /* ── Detail: trade thumbnails ────────────────────────────────────────── */
+
+  .account-trade {
+    display: block;
+    width: 100%;
+  }
+
+  .account-trade-shot {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  /* Same opaque plate as the result labels: readable on any screenshot. */
+  .account-trade-strategy {
+    position: absolute;
+    top: 5px;
+    left: 5px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    max-width: calc(100% - 10px);
+    padding: 1px 6px;
+    border-radius: var(--radius-xs);
+    background: var(--surface);
+    box-shadow: var(--shadow-1);
+    color: var(--text);
+    font-size: var(--fs-caption);
+    font-weight: var(--fw-medium);
+    line-height: 1.45;
+  }
+
+  @media (hover: hover) {
+    .account-trade:hover {
+      box-shadow: inset 0 0 0 1.5px var(--control-border);
+    }
+  }
+
+  /* ── Compact shell ───────────────────────────────────────────────────── */
+
+  @media (max-width: 860px) {
+    .account-detail-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  /* ── Phone ───────────────────────────────────────────────────────────── */
+
+  @media (max-width: 640px) {
+    .accounts-search {
+      flex-basis: 100%;
+      max-width: none;
+    }
+
+    .accounts-filter-select,
+    .accounts-more-filters > .accounts-filter-select {
+      flex: 1 1 140px;
+    }
+
+    .account-detail-head {
+      grid-template-areas:
+        "back actions"
+        "title title";
+      row-gap: var(--sp-1);
+    }
+
+    /* Edit and Delete become icon buttons; their names stay for screen readers. */
+    .account-detail-action {
+      width: var(--control-h);
+      padding: 0;
+    }
+
+    .account-detail-action-label {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
+    /* Five figures: the last one takes the full row instead of half of it. */
+    .account-stats > :last-child:nth-child(odd) {
+      grid-column: 1 / -1;
+    }
+
+    .account-equity > svg {
+      height: 140px;
+    }
+  }
 }

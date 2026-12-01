@@ -1,17 +1,20 @@
 /**
- * calendar.js — PnL Calendar workspace + dashboard mini-calendar.
+ * calendar.js — P&L calendar page + dashboard mini calendar.
  *
- * Aggregates journal entries by local-day and renders:
- *   - Full month view at #calendar with prev/today/next + account filter.
- *   - Display-only mini calendar for the dashboard (current month).
+ * Aggregates journal entries by browser-local day and renders:
+ *   - The month view at #calendar: month navigation, account filter, summary
+ *     figures, and a day sheet listing that day's trades.
+ *   - A display-only mini calendar for the dashboard (current month).
  */
 
 import { data, journalStrategyIds } from './store.js';
 import { go } from './router.js';
 import { openJournalDetail } from './journal.js';
-import { el, fmtMoney, fmtPct, fmtDate, iconSVG, customSelect } from './utils.js';
+import { signedR } from './review-model.js';
+import { el, fmtMoney, fmtPct, accountLabel, icon, iconSVG, customSelect, openSheet } from './utils.js';
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const WEEKDAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const MONTH_NAMES = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 
 const state = { year: null, month: null, accountId: 'all' };
@@ -37,10 +40,6 @@ function pnlOf(j) {
   if (j.result === 'win')  return amt;
   if (j.result === 'loss') return -amt;
   return 0;
-}
-
-function daysInMonth(year, month) {
-  return new Date(year, month + 1, 0).getDate();
 }
 
 // Returns the Monday-anchored start date for the calendar grid.
@@ -107,17 +106,59 @@ function maxAbsPnl(days) {
   return max;
 }
 
-// Tint intensity for a day cell, 0..1 based on |pnl| relative to month max.
-function tintLevel(pnl, max) {
+// Heat step for a day cell: 0 (none) or 1..3 by |pnl| relative to the month's largest day.
+function heatLevel(pnl, max) {
   if (!max || !pnl) return 0;
   const t = Math.abs(pnl) / max;
-  return Math.max(0.18, Math.min(1, t));
+  return t > 2 / 3 ? 3 : t > 1 / 3 ? 2 : 1;
 }
 
+// ── Formatting ────────────────────────────────────────
+// Sums of cents drift in floating point; settle them before choosing a sign.
+function roundCents(n) { return Math.round((Number(n) || 0) * 100) / 100; }
+
+function pnlClass(n) { return n > 0 ? 'profit' : n < 0 ? 'loss' : 'neutral'; }
+
+function fmtPnl(n) { return fmtMoney(n, { dp: 2, sign: true }); }
+
+// Day cell figure: cents until the amount gets too long for the cell.
+function fmtPnlCell(n) { return fmtMoney(n, { dp: Math.abs(n) >= 1000 ? 0 : 2, sign: true }); }
+
+// Narrow cells: sign and magnitude only, at most five characters ("+12.4", "-207", "+1.2k").
+function fmtPnlShort(n) {
+  const a = Math.abs(n);
+  const sign = n > 0 ? '+' : n < 0 ? '-' : '';
+  const trim = (v) => String(Number(v.toFixed(1)));
+  let body;
+  if (a >= 999500) body = trim(a / 1e6) + 'M';
+  else if (a >= 9950) body = Math.round(a / 1000) + 'k';
+  else if (a >= 999.5) body = trim(a / 1000) + 'k';
+  else if (a >= 99.95) body = String(Math.round(a));
+  else if (a >= 9.995) body = trim(a);
+  else body = a.toFixed(2);
+  return sign + body;
+}
+
+function spokenPnl(n) {
+  const money = fmtMoney(Math.abs(n), { dp: 2 });
+  return n > 0 ? 'plus ' + money : n < 0 ? 'minus ' + money : money;
+}
+
+function plural(n, one, many) { return `${n} ${n === 1 ? one : many}`; }
+
+function fmtR(r) { return (r > 0 ? '+' : '') + Number(r.toFixed(2)) + 'R'; }
+
+function monthLabel(year, month) { return `${MONTH_NAMES[month]} ${year}`; }
+
 function fmtKeyShort(key) {
-  if (!key) return '—';
-  const [y, m, d] = key.split('-').map(Number);
+  const [, m, d] = key.split('-').map(Number);
   return MONTH_NAMES[m - 1].slice(0, 3) + ' ' + d;
+}
+
+function fmtKeyToLong(key) {
+  const [y, m, d] = key.split('-').map(Number);
+  const date = new Date(y, m - 1, d);
+  return date.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
 }
 
 // ── Page ──────────────────────────────────────────────
@@ -128,6 +169,7 @@ export function renderCalendarPage() {
     const t = todayParts();
     state.year = t.y; state.month = t.m;
   }
+  if (state.accountId !== 'all' && !data.accounts.some(a => a.id === state.accountId)) state.accountId = 'all';
 
   const { days, summary } = aggregateByDay({
     journals: data.journals,
@@ -135,44 +177,53 @@ export function renderCalendarPage() {
     year: state.year,
     month: state.month,
   });
-  const max = maxAbsPnl(days);
+
+  // The page is rebuilt on every change: put keyboard focus back where it was.
+  const active = document.activeElement;
+  const focusKey = active && root.contains(active) ? active.dataset.calFocus : null;
 
   root.innerHTML = '';
   root.appendChild(pageHead());
-  root.appendChild(summaryStrip(summary));
-  root.appendChild(weekdayRow());
-  root.appendChild(monthGrid(days, max, /*interactive*/ true));
+  root.appendChild(filterBar());
+  root.appendChild(summaryStats(summary));
+  root.appendChild(monthView({ year: state.year, month: state.month, days, interactive: true }));
+
+  if (focusKey) {
+    const target = Array.from(root.querySelectorAll('[data-cal-focus]')).find(node => node.dataset.calFocus === focusKey);
+    if (target) target.focus();
+  }
 }
 
 function pageHead() {
-  const accountOptions = [{ value: 'all', label: 'All accounts' }, ...data.accounts.map(a => ({ value: a.id, label: a.name }))];
-  const accountSelect = customSelect(accountOptions, state.accountId, (v) => {
+  const prev = state.month === 0 ? monthLabel(state.year - 1, 11) : monthLabel(state.year, state.month - 1);
+  const next = state.month === 11 ? monthLabel(state.year + 1, 0) : monthLabel(state.year, state.month + 1);
+
+  return el('div', { class: 'page-head' },
+    el('div', {}, el('h1', { class: 'page-title' }, 'Calendar')),
+    el('div', { class: 'page-actions cal-nav' },
+      el('button', {
+        class: 'icon-btn', title: 'Previous month', 'aria-label': `Previous month, ${prev}`,
+        'data-cal-focus': 'prev', onClick: () => stepMonth(-1),
+      }, icon('chevron-left')),
+      el('span', { class: 'cal-nav-label num' }, monthLabel(state.year, state.month)),
+      el('button', {
+        class: 'icon-btn', title: 'Next month', 'aria-label': `Next month, ${next}`,
+        'data-cal-focus': 'next', onClick: () => stepMonth(1),
+      }, icon('chevron-right')),
+      el('button', { class: 'btn cal-nav-today', 'data-cal-focus': 'today', onClick: () => goToday() }, 'Today')
+    )
+  );
+}
+
+function filterBar() {
+  const options = [{ value: 'all', label: 'All accounts' }, ...data.accounts.map(a => ({ value: a.id, label: accountLabel(a) }))];
+  const accountSelect = customSelect(options, state.accountId, (v) => {
     state.accountId = v;
     renderCalendarPage();
   });
-
-  const monthLabel = `${MONTH_NAMES[state.month]} ${state.year}`;
-
-  return el('div', { class: 'page-head' },
-    el('div', {},
-      el('div', { class: 'page-eyebrow' }, 'Performance'),
-      el('h1', { class: 'page-title' }, 'PnL Calendar'),
-      el('p', { class: 'page-sub' }, 'Daily profit and loss across the month — navigate back through previous months or forward.')
-    ),
-    el('div', { class: 'cal-head-controls' },
-      accountSelect,
-      el('div', { class: 'cal-month-nav' },
-        el('button', { class: 'cal-nav-btn', onClick: () => stepMonth(-1), 'aria-label': 'Previous month' },
-          el('span', { html: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M15 6l-6 6 6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>' })
-        ),
-        el('div', { class: 'cal-month-label' }, monthLabel),
-        el('button', { class: 'cal-nav-btn', onClick: () => stepMonth(1), 'aria-label': 'Next month' },
-          el('span', { html: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>' })
-        ),
-        el('button', { class: 'btn btn-ghost btn-sm cal-today-btn', onClick: () => goToday() }, 'Today')
-      )
-    )
-  );
+  accountSelect.setAttribute('aria-label', 'Account');
+  accountSelect.dataset.calFocus = 'account';
+  return el('div', { class: 'filter-bar' }, el('div', { class: 'cal-account' }, accountSelect));
 }
 
 function stepMonth(delta) {
@@ -189,178 +240,182 @@ function goToday() {
   renderCalendarPage();
 }
 
-function summaryStrip(s) {
-  const netClass = s.netPnl > 0 ? 'pos' : s.netPnl < 0 ? 'neg' : '';
-  const bestLabel = s.bestDay ? `${fmtKeyShort(s.bestDay.key)} · ${fmtMoney(s.bestDay.pnl, { dp: 0, sign: true })}` : '—';
-  const worstLabel = s.worstDay ? `${fmtKeyShort(s.worstDay.key)} · ${fmtMoney(s.worstDay.pnl, { dp: 0 })}` : '—';
-  const winRateLabel = s.tradeCount
-    ? `${s.tradeCount} · ${fmtPct(s.winRate, 0)} WR`
-    : '0';
+function summaryStats(s) {
+  const net = roundCents(s.netPnl);
+  const best = s.bestDay ? roundCents(s.bestDay.pnl) : null;
+  const worst = s.worstDay ? roundCents(s.worstDay.pnl) : null;
 
-  return el('div', { class: 'kpi-strip cal-kpi-strip' },
-    kpiCard(
-      (s.netPnl > 0 ? '+' : '') + fmtMoney(s.netPnl, { dp: 0 }),
-      'Net PnL',
-      netClass
-    ),
-    kpiCard(winRateLabel, 'Trades · win rate'),
-    kpiCard(bestLabel, 'Best day', s.bestDay && s.bestDay.pnl > 0 ? 'pos' : ''),
-    kpiCard(worstLabel, 'Worst day', s.worstDay && s.worstDay.pnl < 0 ? 'neg' : ''),
-    kpiCard(String(s.tradingDays), 'Trading days'),
+  return el('div', { class: 'stat-group cal-stats' },
+    stat('Net P&L', fmtPnl(net), null, pnlClass(net)),
+    stat('Trades', String(s.tradeCount), s.tradeCount ? `${fmtPct(s.winRate, 0)} win rate` : null),
+    stat('Trading days', String(s.tradingDays)),
+    stat('Best day', best === null ? '—' : fmtPnl(best), s.bestDay ? fmtKeyShort(s.bestDay.key) : null, best === null ? '' : pnlClass(best)),
+    stat('Worst day', worst === null ? '—' : fmtPnl(worst), s.worstDay ? fmtKeyShort(s.worstDay.key) : null, worst === null ? '' : pnlClass(worst)),
   );
 }
 
-function kpiCard(value, label, tone = '') {
-  return el('div', { class: 'kpi cal-kpi' + (tone ? ' kpi-' + tone : '') },
-    el('div', { class: 'kpi-v cal-kpi-v ' + tone }, value),
-    el('div', { class: 'kpi-l' }, label)
+function stat(label, value, sub = null, tone = '') {
+  return el('div', { class: 'stat' },
+    el('div', { class: 'stat-label' }, label),
+    el('div', { class: 'stat-value num' + (tone ? ' ' + tone : '') }, value),
+    sub ? el('div', { class: 'stat-sub num' }, sub) : null
   );
 }
 
-function weekdayRow() {
-  const row = el('div', { class: 'cal-weekday-row' });
-  WEEKDAYS.forEach(w => row.appendChild(el('div', { class: 'cal-weekday' }, w)));
-  return row;
-}
-
-function monthGrid(days, maxAbs, interactive) {
-  const grid = el('div', { class: 'calendar-grid' + (interactive ? '' : ' cal-mini') });
-  const start = gridStart(state.year, state.month);
+// ── Month grid (page and dashboard mini) ──────────────
+// Always six weeks, so the grid keeps its height from month to month.
+function monthView({ year, month, days, interactive }) {
+  const maxAbs = maxAbsPnl(days);
+  const start = gridStart(year, month);
   const today = todayParts();
-  const totalDays = daysInMonth(state.year, state.month);
-  const lastDay = new Date(state.year, state.month, totalDays);
-  const lastIncluded = new Date(start);
-  // Always render 6 weeks (42 cells) for a stable grid height.
-  for (let i = 0; i < 42; i++) {
-    const cellDate = new Date(start);
-    cellDate.setDate(start.getDate() + i);
-    const inMonth = cellDate.getMonth() === state.month && cellDate.getFullYear() === state.year;
-    const key = `${cellDate.getFullYear()}-${pad2(cellDate.getMonth()+1)}-${pad2(cellDate.getDate())}`;
-    const bucket = days.get(key);
-    const isToday = cellDate.getFullYear() === today.y && cellDate.getMonth() === today.m && cellDate.getDate() === today.d;
-    grid.appendChild(dayCell({
-      date: cellDate, key, inMonth, isToday, bucket, maxAbs, interactive
-    }));
-  }
-  return grid;
-}
 
-function dayCell({ date, key, inMonth, isToday, bucket, maxAbs, interactive }) {
-  const pnl = bucket?.pnl || 0;
-  const tone = pnl > 0 ? 'pos' : pnl < 0 ? 'neg' : '';
-  const intensity = bucket ? tintLevel(pnl, maxAbs) : 0;
-  const cls = [
-    'cal-day',
-    inMonth ? '' : 'is-padding',
-    isToday ? 'is-today' : '',
-    tone,
-    bucket && interactive ? 'is-clickable' : '',
-  ].filter(Boolean).join(' ');
-
-  const node = el('div', {
-    class: cls,
-    style: bucket ? { '--tint': String(intensity) } : {},
-    onClick: (bucket && interactive)
-      ? () => openDayPopup(key, bucket.trades)
-      : null,
+  const view = el('div', {
+    class: 'card card-flush cal-month' + (interactive ? '' : ' cal-month-mini'),
+    role: 'table', 'aria-label': `${monthLabel(year, month)}, profit and loss by day`,
   },
-    el('div', { class: 'cal-day-num' }, String(date.getDate())),
-    bucket
-      ? el('div', { class: 'cal-day-pnl ' + tone },
-          (pnl > 0 ? '+' : '') + fmtMoney(pnl, { dp: 0 })
-        )
-      : null,
-    bucket && interactive
-      ? el('div', { class: 'cal-day-count' },
-          bucket.trades.length + (bucket.trades.length === 1 ? ' trade' : ' trades')
-        )
-      : null
-  );
-  return node;
-}
-
-// ── Day-detail popup (read-only list of that day's trades) ──
-function openDayPopup(key, trades) {
-  const totalPnl = trades.reduce((s, t) => s + pnlOf(t), 0);
-  const wins = trades.filter(t => t.result === 'win').length;
-  const losses = trades.filter(t => t.result === 'loss').length;
-  const be = trades.filter(t => t.result === 'be').length;
-  const tone = totalPnl > 0 ? 'pos' : totalPnl < 0 ? 'neg' : '';
-
-  const overlay = el('div', { class: 'bt-detail-overlay cal-day-popup' });
-  function close() { overlay.classList.remove('open'); setTimeout(() => overlay.remove(), 220); }
-
-  const header = el('div', { class: 'bt-detail-header' },
-    el('div', {},
-      el('div', { class: 'bt-detail-title' }, fmtKeyToLong(key)),
-      el('div', { class: 'bt-detail-sub' },
-        `${trades.length} trade${trades.length === 1 ? '' : 's'} · ${wins}W ${losses}L${be ? ' ' + be + 'BE' : ''}`
-      )
-    ),
-    el('div', { class: 'bt-detail-actions' },
-      el('div', { class: 'cal-day-total ' + tone },
-        (totalPnl > 0 ? '+' : '') + fmtMoney(totalPnl, { dp: 0 })
-      ),
-      el('button', { class: 'icon-btn', onClick: () => close(), 'aria-label': 'Close' },
-        el('span', { html: iconSVG('close') })
-      )
+    el('div', { class: 'cal-weekdays', role: 'row' },
+      ...WEEKDAYS.map((w, i) => el('span', { class: 'cal-weekday', role: 'columnheader', 'aria-label': WEEKDAY_NAMES[i] }, w))
     )
   );
 
-  const list = el('div', { class: 'cal-day-list' });
-  [...trades]
-    .sort((a, b) => (a.entryDate || a.createdAt || 0) - (b.entryDate || b.createdAt || 0))
-    .forEach(t => list.appendChild(dayTradeRow(t, close)));
-
-  const modal = el('div', { class: 'bt-detail-modal cal-day-modal' }, header, list);
-  overlay.appendChild(modal);
-  overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
-  document.body.appendChild(overlay);
-  requestAnimationFrame(() => overlay.classList.add('open'));
+  for (let w = 0; w < 6; w++) {
+    const week = el('div', { class: 'cal-week', role: 'row' });
+    for (let i = 0; i < 7; i++) {
+      const date = new Date(start.getFullYear(), start.getMonth(), start.getDate() + w * 7 + i);
+      const key = makeDayKey(date.getFullYear(), date.getMonth(), date.getDate());
+      week.appendChild(el('div', { class: 'cal-cell', role: 'cell' }, dayTile({
+        date, key,
+        inMonth: date.getMonth() === month && date.getFullYear() === year,
+        isToday: date.getFullYear() === today.y && date.getMonth() === today.m && date.getDate() === today.d,
+        bucket: days.get(key),
+        maxAbs, interactive,
+      })));
+    }
+    view.appendChild(week);
+  }
+  return view;
 }
 
-function fmtKeyToLong(key) {
-  const [y, m, d] = key.split('-').map(Number);
-  const date = new Date(y, m - 1, d);
-  return date.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+function dayTile({ date, key, inMonth, isToday, bucket, maxAbs, interactive }) {
+  const pnl = bucket ? roundCents(bucket.pnl) : 0;
+  const level = bucket ? heatLevel(pnl, maxAbs) : 0;
+  const heat = level ? (pnl > 0 ? 'pos-' : 'neg-') + level : null;
+  const dateLabel = `${MONTH_NAMES[date.getMonth()]} ${date.getDate()}`;
+  const cls = 'cal-day' + (inMonth ? '' : ' is-outside') + (isToday ? ' is-today' : '');
+  const num = el('span', { class: 'cal-day-num num' }, String(date.getDate()));
+
+  if (!bucket) {
+    return el('div', { class: cls, 'aria-current': isToday ? 'date' : null },
+      num,
+      isToday ? el('span', { class: 'sr-only' }, 'Today') : null
+    );
+  }
+
+  const count = plural(bucket.trades.length, 'trade', 'trades');
+  const label = `${isToday ? 'Today, ' : ''}${dateLabel}: ${spokenPnl(pnl)}, ${count}`;
+  const children = [
+    num,
+    el('span', { class: 'cal-day-pnl num' }, fmtPnlCell(pnl)),
+    el('span', { class: 'cal-day-short num' }, fmtPnlShort(pnl)),
+    el('span', { class: 'cal-day-mark' }, icon(pnl > 0 ? 'triangle-up' : pnl < 0 ? 'triangle-down' : 'minus', 10)),
+    el('span', { class: 'cal-day-count' }, count),
+  ];
+
+  if (!interactive) {
+    return el('div', { class: cls, 'data-heat': heat, title: label, 'aria-current': isToday ? 'date' : null },
+      ...children,
+      isToday ? el('span', { class: 'sr-only' }, 'Today') : null
+    );
+  }
+  return el('button', {
+    class: cls, 'data-heat': heat, 'aria-label': label, 'aria-haspopup': 'dialog',
+    'aria-current': isToday ? 'date' : null,
+    'data-cal-focus': 'day:' + key,
+    onClick: () => openDaySheet(key, bucket.trades),
+  }, ...children);
 }
 
-function dayTradeRow(t, closePopup) {
+// ── Day sheet (that day's trades; a row opens the journal detail) ──
+function openDaySheet(key, trades) {
+  const total = roundCents(trades.reduce((s, t) => s + pnlOf(t), 0));
+  const wins = trades.filter(t => t.result === 'win').length;
+  const losses = trades.filter(t => t.result === 'loss').length;
+  const breakeven = trades.length - wins - losses;
+  const outcome = [
+    wins ? plural(wins, 'win', 'wins') : null,
+    losses ? plural(losses, 'loss', 'losses') : null,
+    breakeven ? `${breakeven} breakeven` : null,
+  ].filter(Boolean).join(', ');
+
+  let sheet = null;
+  const list = el('div', { class: 'list' },
+    ...[...trades]
+      .sort((a, b) => (a.entryDate || a.createdAt || 0) - (b.entryDate || b.createdAt || 0))
+      .map(t => dayTradeRow(t, () => { sheet.close(); openJournalDetail(t); }))
+  );
+
+  sheet = openSheet({
+    title: fmtKeyToLong(key),
+    className: 'cal-day-sheet',
+    content: [
+      el('div', { class: 'cal-day-summary' },
+        el('div', { class: 'stat' },
+          el('div', { class: 'stat-label' }, 'Net P&L'),
+          el('div', { class: 'stat-value num ' + pnlClass(total) }, fmtPnl(total))
+        ),
+        el('div', { class: 'cal-day-outcome' },
+          el('div', {}, plural(trades.length, 'trade', 'trades')),
+          el('div', {}, outcome)
+        )
+      ),
+      list,
+    ],
+  });
+}
+
+function dayTradeRow(t, open) {
   const strategies = journalStrategyIds(t).map(id => data.strategies.find(x => x.id === id)).filter(Boolean);
   const primary = strategies[0];
   const stratLabel = strategies.length ? strategies.map(s => s.name).join(' + ') : 'No strategy';
   const a = data.accounts.find(x => x.id === t.accountId);
-  const pnl = pnlOf(t);
-  const tone = pnl > 0 ? 'pos' : pnl < 0 ? 'neg' : 'be';
-  const amtLabel = pnl !== 0
-    ? (pnl > 0 ? '+' : '-') + fmtMoney(Math.abs(pnl), { dp: 0 })
-    : (t.rAchieved ? t.rAchieved + 'R' : '—');
+  const src = t.screenshotPathUrl || t.screenshotPath;
+  const result = t.result === 'win' ? { label: 'Win', tone: 'green' }
+    : t.result === 'loss' ? { label: 'Loss', tone: 'red' }
+    : { label: 'Breakeven', tone: 'gray' };
+  const pnl = roundCents(pnlOf(t));
+  // A win or loss saved without an amount has no cash figure to show.
+  const amountKnown = result.tone === 'gray' || Number.isFinite(parseFloat(t.amount));
+  const r = signedR(t);
 
-  return el('div', { class: 'cal-day-row', onClick: () => { closePopup(); openJournalDetail(t); } },
-    el('div', { class: 'cal-day-row-thumb' + (t.screenshotPath ? '' : ' empty'),
-                style: t.screenshotPath ? { backgroundImage: `url(${t.screenshotPath})` } : {} },
-      el('span', { class: 'journal-thumb-result ' + (t.result || 'be') }, (t.result || 'be').toUpperCase())
+  return el('button', { class: 'list-row cal-trade', onClick: open },
+    el('span', { class: 'cal-trade-thumb' },
+      src ? el('img', { src, alt: '', loading: 'lazy' }) : icon('image', 18)
     ),
-    el('div', { class: 'cal-day-row-body' },
-      el('div', { class: 'cal-day-row-t' },
-        primary ? el('span', { class: 'journal-strat-dot', style: { background: primary.color || '#F59E0B' } }) : null,
-        el('span', {}, stratLabel)
+    el('span', { class: 'list-row-main' },
+      el('span', { class: 'list-row-title cal-trade-title' },
+        el('span', { class: 'cal-trade-inst' }, t.instrument || 'No instrument'),
+        ' ',
+        el('span', { class: 'text-2' }, [t.direction === 'short' ? 'Short' : 'Long', t.timeframe].filter(Boolean).join(' · '))
       ),
-      el('div', { class: 'cal-day-row-s' },
-        el('span', {}, a ? a.name : 'Unassigned'),
-        el('span', { class: 'dot-sep' }, '·'),
-        el('span', {}, t.instrument || '—'),
-        el('span', { class: 'dot-sep' }, '·'),
-        el('span', {}, t.timeframe || '—'),
-        el('span', { class: 'dot-sep' }, '·'),
-        el('span', {}, (t.direction || 'long').toUpperCase())
+      el('span', { class: 'list-row-sub cal-trade-sub' },
+        primary ? el('span', { class: 'journal-strat-dot cal-trade-dot', style: { '--chip-color': primary.color || null } }) : null,
+        `${stratLabel} · ${a ? (a.displayName || a.name || 'Untitled account') : 'Unassigned'}`
       )
     ),
-    el('div', { class: 'cal-day-row-pnl ' + tone }, amtLabel)
+    el('span', { class: 'cal-trade-figures' },
+      amountKnown
+        ? el('span', { class: 'cal-trade-pnl num ' + pnlClass(pnl) }, fmtPnl(pnl))
+        : el('span', { class: 'cal-trade-pnl neutral', title: 'Amount not recorded' }, '—'),
+      el('span', { class: 'cal-trade-meta' },
+        el('span', { class: 'badge', 'data-tone': result.tone }, result.label),
+        r !== null ? el('span', { class: 'num' }, fmtR(r)) : null
+      )
+    ),
+    el('span', { class: 'list-row-chevron cal-trade-chevron', 'aria-hidden': 'true', html: iconSVG('chevron-right', 14) })
   );
 }
 
-// ── Dashboard mini ────────────────────────────────────
+// ── Dashboard mini (current month, display only) ──────
 export function dashboardMiniCalendar(accountFilter = 'all') {
   const t = todayParts();
   const { days, summary } = aggregateByDay({
@@ -369,27 +424,16 @@ export function dashboardMiniCalendar(accountFilter = 'all') {
     year: t.y,
     month: t.m,
   });
-  const max = maxAbsPnl(days);
+  const net = roundCents(summary.netPnl);
 
-  // Use a local snapshot of state for mini rendering without affecting page state.
-  const prevYear = state.year, prevMonth = state.month;
-  state.year = t.y; state.month = t.m;
-  const grid = monthGrid(days, max, /*interactive*/ false);
-  state.year = prevYear; state.month = prevMonth;
-
-  const netLabel = (summary.netPnl > 0 ? '+' : '') + fmtMoney(summary.netPnl, { dp: 0 });
-  const netTone = summary.netPnl > 0 ? 'pos' : summary.netPnl < 0 ? 'neg' : '';
-
-  const section = el('section', { class: 'dash-section' },
-    el('div', { class: 'dash-section-head' },
-      el('h2', {}, `${MONTH_NAMES[t.m]} ${t.y} · PnL Calendar`),
-      el('div', { style: { display: 'flex', gap: '10px', alignItems: 'center' } },
-        el('span', { class: 'cal-mini-net ' + netTone }, netLabel),
-        el('button', { class: 'btn btn-ghost btn-sm', onClick: () => go('calendar') }, 'View calendar →')
-      )
+  return el('section', { class: 'section cal-mini-section' },
+    el('div', { class: 'section-head' },
+      el('div', { class: 'cal-mini-head' },
+        el('h2', { class: 'section-title' }, monthLabel(t.y, t.m)),
+        el('span', { class: 'cal-mini-net' }, 'Net P&L ', el('span', { class: 'num ' + pnlClass(net) }, fmtPnl(net)))
+      ),
+      el('button', { class: 'btn btn-ghost btn-sm', onClick: () => go('calendar') }, 'View calendar')
     ),
-    weekdayRow(),
-    grid
+    monthView({ year: t.y, month: t.m, days, interactive: false })
   );
-  return section;
 }

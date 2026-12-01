@@ -4,138 +4,57 @@
 
 import { data, saveAccount, deleteAccount, strategyById, setActiveAccount, journalStrategyIds } from './store.js';
 import { openFormPanel, field, textInput, numberInput, select, multiChips, toggleGroup, readForm } from './forms.js';
-import { el, ACCOUNT_TYPES, ACCOUNT_STATUSES, initials, fmtMoney, fmtPct, iconSVG, toast, sparkline, accountIdentity } from './utils.js';
-import { accountStatus, accountPnl, accountPhase, ACCOUNT_PHASES, filterAccounts } from './account-model.js';
-import { go } from './router.js';
+import { el, ACCOUNT_TYPES, ACCOUNT_STATUSES, initials, fmtMoney, fmtPct, fmtDate, icon, iconSVG, toast, sparkline, confirmDialog } from './utils.js';
+import { accountStatus, accountPnl, accountPhase, canSelectAccount, ACCOUNT_PHASES, filterAccounts } from './account-model.js';
+import { go, current } from './router.js';
 import { openJournalForm, openJournalDetail } from './journal.js';
 
 const defaultAccountFilters = () => ({ search: '', status: 'all', type: 'all', company: 'all', phase: 'all', strategy: 'all', sort: 'newest' });
 let accountFilters = defaultAccountFilters();
 let accountFiltersExpanded = null;
 
-function statusIcon(status) {
-  const paths = {
-    all: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
-    active: '<circle cx="12" cy="12" r="9"/><path d="m10 8 6 4-6 4Z"/>',
-    paused: '<circle cx="12" cy="12" r="9"/><path d="M9 8v8M15 8v8"/>',
-    passed: '<circle cx="12" cy="12" r="9"/><path d="m7.5 12 3 3 6-6"/>',
-    funded: '<path d="m12 3 8 4v5c0 4-3 7-8 9-5-2-8-5-8-9V7Z"/><path d="m8 12 3 3 5-6"/>',
-    blown: '<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6m0-6-6 6"/>',
-  };
-  return el('span', { class: 'account-state-icon', 'aria-hidden': 'true', html: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${paths[status] || paths.active}</svg>` });
+const EXTRA_FILTERS = ['type', 'company', 'phase', 'strategy'];
+const RESULT_LABELS = { win: 'Win', loss: 'Loss', be: 'Breakeven' };
+
+// ── Shared pieces of the list card and the detail page ───────────────────
+
+function accountType(a) { return ACCOUNT_TYPES[a.type] || ACCOUNT_TYPES['own-funds']; }
+function accountTitle(a) { return a.displayName || a.name || 'Untitled'; }
+function countLabel(n, word) { return `${n} ${word}${n === 1 ? '' : 's'}`; }
+function cents(n) { return Math.round((Number(n) || 0) * 100) / 100 || 0; }
+
+/** Company and a masked number; the record id stands in when there is no number. */
+function accountSubline(a) {
+  const number = a.accountNumber ? '••' + String(a.accountNumber).slice(-4) : '#' + String(a.id || '').slice(-5);
+  return [a.company || a.broker, number].filter(Boolean).join(' · ');
 }
 
-function accountStatusBadge(account) {
-  const status = accountStatus(account);
-  return el('span', { class: 'account-status-badge', 'data-status': status }, statusIcon(status), ACCOUNT_STATUSES[status].label);
+function accountAvatar(a) {
+  const type = accountType(a);
+  return el('span', { class: 'account-avatar', 'aria-hidden': 'true', style: { background: type.bg, color: type.fg } }, initials(a.company || a.name));
 }
 
-export function renderAccountsPage() {
-  const root = document.querySelector('[data-page="accounts"]');
-  root.innerHTML = '';
-  root.appendChild(el('div', { class: 'page-head' },
-    el('div', {},
-      el('div', { class: 'page-eyebrow' }, 'Portfolio'),
-      el('h1', { class: 'page-title' }, 'Accounts'),
-      el('p', { class: 'page-sub' }, 'Track your challenges, funded accounts, and every outcome.')
-    ),
-    el('button', { class: 'btn btn-primary', onClick: () => openAccountForm() },
-      el('span', { html: iconSVG('plus') }), ' New account'
-    )
-  ));
+function accountStatusBadge(a) {
+  const status = ACCOUNT_STATUSES[accountStatus(a)];
+  return el('span', { class: 'badge', 'data-tone': status.tone }, status.label);
+}
 
-  if (!data.accounts.length) {
-    root.appendChild(emptyState('No accounts yet', 'Create your first portfolio account to start tracking.', 'Add account', () => openAccountForm()));
-    return;
-  }
-  const companies = [...new Set(data.accounts.flatMap(a => [a.company, a.broker]).filter(Boolean))].sort((a, b) => a.localeCompare(b));
-  // An edited/deleted option must never leave a hidden, impossible filter behind.
-  if (accountFilters.company !== 'all' && !companies.includes(accountFilters.company)) accountFilters.company = 'all';
-  if (accountFilters.strategy !== 'all' && !data.strategies.some(s => s.id === accountFilters.strategy)) accountFilters.strategy = 'all';
+function activeBadge() {
+  return el('span', { class: 'badge', 'data-tone': 'blue', title: 'New trades are logged to this account by default' }, icon('check', 12), 'Active account');
+}
 
-  const statusButtons = new Map();
-  const summary = el('div', { class: 'account-status-filters', role: 'group', 'aria-label': 'Filter accounts by status' });
-  for (const [value, label] of [['all', 'All accounts'], ...Object.entries(ACCOUNT_STATUSES).map(([key, status]) => [key, status.label])]) {
-    const count = value === 'all' ? data.accounts.length : data.accounts.filter(a => accountStatus(a) === value).length;
-    const button = el('button', { class: 'account-status-filter', 'data-status': value, 'aria-label': `${label}: ${count} account${count === 1 ? '' : 's'}`, 'aria-pressed': String(accountFilters.status === value), onClick: () => {
-      accountFilters.status = value;
-      updateResults();
-    } },
-      el('span', { class: 'account-status-filter-label' }, statusIcon(value), label),
-      el('strong', { class: 'account-status-count' }, count)
-    );
-    statusButtons.set(value, button);
-    summary.appendChild(button);
-  }
-  root.appendChild(summary);
+function signedPct(n) {
+  const rounded = Math.round(n * 10) / 10 || 0;
+  return `${rounded > 0 ? '+' : ''}${rounded}%`;
+}
 
-  const resultCount = el('p', { class: 'accounts-result-count', role: 'status', 'aria-live': 'polite', 'aria-atomic': 'true' });
-  const results = el('div', { class: 'accounts-results', id: 'accounts-results' });
-  const reset = el('button', { class: 'btn btn-ghost btn-sm', onClick: clearFilters }, 'Reset filters');
-  const selects = new Map();
-  const search = el('input', { type: 'search', name: 'accountSearch', class: 'text-input', value: accountFilters.search,
-    placeholder: 'Name, account number, company…', autocomplete: 'off', onInput: event => {
-      accountFilters.search = event.target.value;
-      updateResults();
-    } });
-  const advancedLabel = el('span', {}, 'More filters');
-  const advanced = el('details', { class: 'accounts-filter-details' },
-    el('summary', {}, el('span', { html: iconSVG('filter') }), advancedLabel),
-    el('div', { class: 'accounts-filter-fields' },
-      filterControl('Account type', 'type', [['all', 'All types'], ...Object.entries(ACCOUNT_TYPES).map(([key, type]) => [key, type.label])]),
-      filterControl('Company / broker', 'company', [['all', 'All companies'], ...companies.map(company => [company, company])]),
-      filterControl('Challenge phase', 'phase', [['all', 'All phases'], ...Object.entries(ACCOUNT_PHASES), ['none', 'No challenge phase']]),
-      filterControl('Strategy', 'strategy', [['all', 'All strategies'], ...data.strategies.map(strategy => [strategy.id, strategy.name])])
-    )
+/** Change since the starting balance: a direction mark, a sign and the figure. */
+function balanceChange(pnl, pct) {
+  const tone = pnl > 0 ? 'profit' : pnl < 0 ? 'loss' : 'neutral';
+  return el('span', { class: 'delta ' + tone },
+    pnl ? icon(pnl > 0 ? 'triangle-up' : 'triangle-down', 9) : null,
+    fmtMoney(pnl, { sign: true, dp: 2 }) + (pct === null ? '' : ` (${signedPct(pct)})`)
   );
-  const extraCount = () => ['type', 'company', 'phase', 'strategy'].filter(key => accountFilters[key] !== 'all').length;
-  advanced.open = accountFiltersExpanded ?? (window.matchMedia('(min-width: 769px)').matches || extraCount() > 0);
-  advanced.addEventListener('toggle', () => { accountFiltersExpanded = advanced.open; });
-
-  root.appendChild(el('section', { class: 'accounts-toolbar', 'aria-label': 'Search and filter accounts' },
-    el('div', { class: 'accounts-search-row' },
-      el('label', { class: 'accounts-search-field' }, el('span', {}, 'Search accounts'),
-        el('span', { class: 'accounts-search-input' }, el('span', { html: iconSVG('search'), 'aria-hidden': 'true' }), search)),
-      filterControl('Sort by', 'sort', [['newest', 'Newest first'], ['oldest', 'Oldest first'], ['name', 'Name A–Z'], ['balance-high', 'Highest balance'], ['pnl-high', 'Highest P&L'], ['pnl-low', 'Lowest P&L']])
-    ),
-    advanced
-  ));
-  root.appendChild(el('div', { class: 'accounts-results-head' }, resultCount, reset));
-  root.appendChild(results);
-  updateResults();
-
-  function filterControl(label, key, options) {
-    const control = el('select', { class: 'native-select', name: `account-${key}`, 'aria-label': label, onChange: event => {
-      accountFilters[key] = event.target.value;
-      updateResults();
-    } }, ...options.map(([value, text]) => el('option', { value }, text)));
-    control.value = accountFilters[key];
-    selects.set(key, control);
-    return el('label', { class: 'accounts-filter-field' }, el('span', {}, label), control);
-  }
-
-  function clearFilters() {
-    accountFilters = defaultAccountFilters();
-    search.value = '';
-    selects.forEach((control, key) => { control.value = accountFilters[key]; });
-    updateResults();
-    search.focus({ preventScroll: true });
-  }
-
-  function updateResults() {
-    const matches = filterAccounts(data.accounts, accountFilters, data.strategies);
-    const activeCount = extraCount() + Number(accountFilters.status !== 'all') + Number(Boolean(accountFilters.search.trim()));
-    resultCount.textContent = `Showing ${matches.length} of ${data.accounts.length} accounts`;
-    reset.hidden = !activeCount && accountFilters.sort === 'newest';
-    advancedLabel.textContent = `More filters${extraCount() ? ` (${extraCount()})` : ''}`;
-    statusButtons.forEach((button, status) => button.setAttribute('aria-pressed', String(status === accountFilters.status)));
-    results.replaceChildren();
-    if (!matches.length) {
-      results.appendChild(emptyState('No matching accounts', 'Try another search or reset your filters to see all accounts.', 'Reset filters', clearFilters));
-      return;
-    }
-    results.appendChild(el('div', { class: 'card-grid accounts-grid' }, ...matches.map(accountCard)));
-  }
 }
 
 // Drawdown-used calculation — mirrors dashboard.accountStripCard.
@@ -151,68 +70,227 @@ function computeDDUsed(a) {
   return { ddUsed, maxLossDollars };
 }
 
-function accountCard(a) {
-  const type = ACCOUNT_TYPES[a.type] || ACCOUNT_TYPES['own-funds'];
-  const status = accountStatus(a);
-  const { ddUsed, maxLossDollars } = computeDDUsed(a);
-  const pnl = accountPnl(a);
-  const strategies = (a.strategyIds || []).map(strategyById).filter(Boolean);
-  const isActive = data.activeAccountId === a.id;
-
-  const card = el('article', { class: 'account-card account-portfolio-card' + (isActive ? ' is-active' : ''), 'data-status': status },
-    el('div', { class: 'account-card-state' }, accountStatusBadge(a),
-      isActive ? el('span', { class: 'account-selected', title: 'Default account for new trade entries' }, el('span', { html: iconSVG('check') }), 'Selected') : null
+function meterBlock({ label, pct, state = null, valueText }) {
+  return el('div', { class: 'account-meter' },
+    el('div', { class: 'account-meter-head' },
+      el('span', { class: 'account-meter-label' }, label),
+      el('span', { class: 'num' }, valueText)
     ),
-    el('div', { class: 'account-card-top' },
-      el('div', { class: 'account-avatar', style: { background: type.bg, color: type.fg } }, initials(a.company || a.name)),
-      el('div', { class: 'account-meta' },
-        el('h2', { class: 'account-name' }, el('a', { class: 'account-name-link', href: '#accounts/' + a.id, title: a.name }, a.displayName || a.name || 'Untitled')),
-        el('div', { class: 'account-identifier' }, accountIdentity({ ...a, phase: null }))
-      )
-    ),
-    el('div', { class: 'account-tags' },
-      el('span', { class: 'type-badge account-type-tag', 'data-type': a.type }, type.label),
-      accountPhase(a) ? el('span', { class: 'account-phase-tag' }, ACCOUNT_PHASES[accountPhase(a)] || accountPhase(a)) : null
-    ),
-    el('div', { class: 'account-balance-label' }, 'Current balance'),
-    el('div', { class: 'account-balance-row' },
-      el('div', { class: 'balance-main' }, fmtMoney(a.capital || 0, { dp: 0 })),
-      el('div', { class: 'balance-delta ' + (pnl >= 0 ? 'pos' : 'neg') },
-        (pnl >= 0 ? '▲ ' : '▼ ') + fmtMoney(Math.abs(pnl), { dp: 0 })
-      )
-    ),
-    el('div', { class: 'balance-bar', role: 'meter', 'aria-label': 'Drawdown limit used', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(Math.round(ddUsed)), 'aria-valuetext': maxLossDollars ? `${ddUsed.toFixed(0)}% of ${fmtMoney(maxLossDollars, { dp: 0 })} limit` : 'No drawdown limit set' },
-      el('div', { class: 'balance-bar-fill', style: { width: ddUsed + '%', background: 'linear-gradient(90deg, var(--gold), var(--red))' } })
-    ),
-    el('div', { class: 'balance-foot' },
-      el('span', {}, maxLossDollars
-        ? `DD limit ${fmtMoney(maxLossDollars, { dp: 0 })}`
-        : 'No DD limit set'),
-      el('span', {}, maxLossDollars ? `DD used ${ddUsed.toFixed(0)}%` : '—')
-    ),
-    a.rules ? el('div', { class: 'rule-pills' },
-      a.rules.dailyLossPct ? el('span', { class: 'rule-pill' }, `DL ${a.rules.dailyLossPct}%`) : null,
-      a.rules.maxLossPct   ? el('span', { class: 'rule-pill' }, `ML ${a.rules.maxLossPct}%`)   : null,
-      a.rules.targetPct    ? el('span', { class: 'rule-pill' }, `TP ${a.rules.targetPct}%`)    : null,
-      a.rules.maxRiskPct   ? el('span', { class: 'rule-pill' }, `Risk ${a.rules.maxRiskPct}%`) : null,
-    ) : null,
-    strategies.length ? el('div', { class: 'strategy-chips' },
-      ...strategies.slice(0, 4).map(s => el('span', { class: 'strategy-chip', style: { background: s.color + '22', color: s.color, borderColor: s.color + '55' } }, s.name)),
-      strategies.length > 4 ? el('span', { class: 'strategy-chip more' }, `+${strategies.length - 4}`) : null
-    ) : el('div', { class: 'strategy-chips empty' }, 'No strategies linked'),
-    el('div', { class: 'card-actions' },
-      el('button', { class: 'btn btn-ghost btn-sm', onClick: () => openAccountForm(a) },
-        el('span', { html: iconSVG('edit') }), ' Edit'
-      ),
-      isActive
-        ? el('span', { class: 'account-review-link', 'aria-hidden': 'true' }, 'View account', el('span', { html: iconSVG('chevron') }))
-        : (status === 'passed' || status === 'blown')
-          ? null
-          : el('button', { class: 'btn btn-ghost btn-sm', title: 'Use as the default account for new entries', onClick: () => { setActiveAccount(a.id); toast(`${a.name} selected`); } }, 'Use account')
+    el('div', { class: 'meter', 'data-state': state, role: 'meter', 'aria-label': label, 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(Math.round(pct)), 'aria-valuetext': valueText },
+      el('div', { class: 'meter-fill', style: { '--value': pct.toFixed(1) + '%' } })
     )
   );
-  return card;
 }
+
+/**
+ * The account's rules as "used of limit" meters, plus chips for the rules
+ * that have no dollar figure to compare with. The meter colour is display
+ * only: the figures beside it carry the information.
+ */
+function accountRules(a) {
+  const rules = a.rules || {};
+  const start = Number(a.startingCapital) || 0;
+  const pnl = accountPnl(a);
+  const meters = [];
+  const chips = [];
+  const { ddUsed, maxLossDollars } = computeDDUsed(a);
+  if (start && maxLossDollars) {
+    const used = Math.abs(Math.min(0, pnl));
+    meters.push(meterBlock({
+      label: `Max loss ${rules.maxLossPct}%`,
+      pct: ddUsed,
+      state: ddUsed >= 100 ? 'critical' : ddUsed >= 80 ? 'warning' : ddUsed >= 50 ? 'caution' : 'safe',
+      valueText: `${fmtMoney(used, { dp: 0 })} used of ${fmtMoney(maxLossDollars, { dp: 0 })}`,
+    }));
+  } else if (rules.maxLossPct) {
+    chips.push(`Max loss ${rules.maxLossPct}%`);
+  }
+  if (start && rules.targetPct) {
+    const target = start * rules.targetPct / 100;
+    const made = Math.max(0, pnl);
+    meters.push(meterBlock({
+      label: `Profit target ${rules.targetPct}%`,
+      pct: Math.min(100, made / target * 100),
+      valueText: `${fmtMoney(made, { dp: 0 })} of ${fmtMoney(target, { dp: 0 })}`,
+    }));
+  } else if (rules.targetPct) {
+    chips.push(`Profit target ${rules.targetPct}%`);
+  }
+  if (rules.dailyLossPct) chips.unshift(`Daily loss ${rules.dailyLossPct}%`);
+  if (rules.maxRiskPct) chips.push(`Max risk ${rules.maxRiskPct}%`);
+  return { meters, chips: chips.map(text => el('span', { class: 'chip' }, text)) };
+}
+
+function strategyChipContent(s) {
+  return [el('span', { class: 'chip-dot' }), el('span', { class: 'truncate' }, s.name)];
+}
+
+function activateAccount(a) {
+  setActiveAccount(a.id);
+  toast(`${accountTitle(a)} is now the active account`);
+}
+
+// ── List ─────────────────────────────────────────────────────────────────
+
+export function renderAccountsPage() {
+  const root = document.querySelector('[data-page="accounts"]');
+  root.innerHTML = '';
+  const resultCount = el('p', { class: 'page-sub', role: 'status', 'aria-live': 'polite', 'aria-atomic': 'true' });
+  root.appendChild(el('div', { class: 'page-head' },
+    el('div', {},
+      el('h1', { class: 'page-title' }, 'Accounts'),
+      data.accounts.length ? resultCount : null
+    ),
+    el('div', { class: 'page-actions' },
+      el('button', { class: 'btn btn-primary', onClick: () => openAccountForm() }, icon('plus'), 'New account')
+    )
+  ));
+
+  if (!data.accounts.length) {
+    root.appendChild(emptyState('No accounts yet', 'Add a challenge, funded or personal account to track its balance and rules.', 'New account', () => openAccountForm(), { icon: 'accounts' }));
+    return;
+  }
+  const companies = [...new Set(data.accounts.flatMap(a => [a.company, a.broker]).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  // An edited/deleted option must never leave a hidden, impossible filter behind.
+  if (accountFilters.company !== 'all' && !companies.includes(accountFilters.company)) accountFilters.company = 'all';
+  if (accountFilters.strategy !== 'all' && !data.strategies.some(s => s.id === accountFilters.strategy)) accountFilters.strategy = 'all';
+
+  // Scope bar: every status that has accounts (and the one in use, so it can always be switched off).
+  const statusButtons = new Map();
+  const scope = el('div', { class: 'segmented accounts-scope-track', role: 'group', 'aria-label': 'Filter accounts by status' });
+  for (const [value, label] of [['all', 'All'], ...Object.entries(ACCOUNT_STATUSES).map(([key, status]) => [key, status.label])]) {
+    const count = value === 'all' ? data.accounts.length : data.accounts.filter(a => accountStatus(a) === value).length;
+    if (!count && value !== 'all' && accountFilters.status !== value) continue;
+    const button = el('button', { 'aria-label': `${label}: ${countLabel(count, 'account')}`, 'aria-pressed': String(accountFilters.status === value), onClick: () => {
+      accountFilters.status = value;
+      updateResults();
+    } }, label, el('span', { class: 'accounts-scope-count num' }, count));
+    statusButtons.set(value, button);
+    scope.appendChild(button);
+  }
+
+  const results = el('div', { class: 'accounts-results', id: 'accounts-results' });
+  const reset = el('button', { class: 'btn btn-ghost', onClick: clearFilters }, 'Reset filters');
+  const selects = new Map();
+  const search = el('input', { type: 'search', name: 'accountSearch', value: accountFilters.search, 'aria-label': 'Search accounts',
+    placeholder: 'Search accounts', autocomplete: 'off', 'aria-controls': 'accounts-results', onInput: event => {
+      accountFilters.search = event.target.value;
+      updateResults();
+    } });
+  const extraCount = () => EXTRA_FILTERS.filter(key => accountFilters[key] !== 'all').length;
+  const more = el('div', { class: 'accounts-more-filters', id: 'accounts-more-filters', role: 'group', 'aria-label': 'More filters' },
+    filterControl('Account type', 'type', [['all', 'All types'], ...Object.entries(ACCOUNT_TYPES).map(([key, type]) => [key, type.label])]),
+    filterControl('Company or broker', 'company', [['all', 'All companies'], ...companies.map(company => [company, company])]),
+    filterControl('Challenge phase', 'phase', [['all', 'All phases'], ...Object.entries(ACCOUNT_PHASES), ['none', 'No challenge phase']]),
+    filterControl('Strategy', 'strategy', [['all', 'All strategies'], ...data.strategies.map(strategy => [strategy.id, strategy.name])])
+  );
+  const moreButton = el('button', { class: 'btn', 'aria-controls': 'accounts-more-filters', onClick: () => {
+    accountFiltersExpanded = more.hidden;
+    syncMore();
+  } });
+  if (accountFiltersExpanded === null && extraCount() > 0) accountFiltersExpanded = true;
+
+  root.appendChild(el('section', { class: 'filter-bar', 'aria-label': 'Search and filter accounts' },
+    el('div', { class: 'accounts-scope' }, scope),
+    el('label', { class: 'search-field accounts-search' }, icon('search'), search),
+    filterControl('Sort accounts', 'sort', [['newest', 'Newest first'], ['oldest', 'Oldest first'], ['name', 'Name A–Z'], ['balance-high', 'Highest balance'], ['pnl-high', 'Highest P&L'], ['pnl-low', 'Lowest P&L']]),
+    moreButton,
+    reset,
+    more
+  ));
+  root.appendChild(results);
+  updateResults();
+
+  function filterControl(label, key, options) {
+    const control = el('select', { class: 'select accounts-filter-select', name: `account-${key}`, 'aria-label': label, 'aria-controls': 'accounts-results', onChange: event => {
+      accountFilters[key] = event.target.value;
+      updateResults();
+    } }, ...options.map(([value, text]) => el('option', { value }, text)));
+    control.value = accountFilters[key];
+    selects.set(key, control);
+    return control;
+  }
+
+  function syncMore() {
+    const open = Boolean(accountFiltersExpanded);
+    const count = extraCount();
+    more.hidden = !open;
+    moreButton.setAttribute('aria-expanded', String(open));
+    moreButton.replaceChildren(icon('filter'), 'More filters',
+      count ? el('span', { class: 'badge', 'data-tone': 'blue' }, count, el('span', { class: 'sr-only' }, ' in use')) : '');
+  }
+
+  function clearFilters() {
+    accountFilters = defaultAccountFilters();
+    search.value = '';
+    selects.forEach((control, key) => { control.value = accountFilters[key]; });
+    updateResults();
+    search.focus({ preventScroll: true });
+  }
+
+  function updateResults() {
+    const matches = filterAccounts(data.accounts, accountFilters, data.strategies);
+    const total = data.accounts.length;
+    const activeCount = extraCount() + Number(accountFilters.status !== 'all') + Number(Boolean(accountFilters.search.trim()));
+    resultCount.textContent = matches.length === total ? countLabel(total, 'account') : `${matches.length} of ${countLabel(total, 'account')}`;
+    reset.hidden = !activeCount && accountFilters.sort === 'newest';
+    syncMore();
+    statusButtons.forEach((button, status) => button.setAttribute('aria-pressed', String(status === accountFilters.status)));
+    results.replaceChildren();
+    if (!matches.length) {
+      results.appendChild(emptyState('No matching accounts', 'Try another search, or reset the filters to see every account.', 'Reset filters', clearFilters, { icon: 'search', ctaIcon: null, primary: false }));
+      return;
+    }
+    results.appendChild(el('div', { class: 'grid-auto' }, ...matches.map(accountCard)));
+  }
+}
+
+function accountCard(a) {
+  const pnl = cents(accountPnl(a));
+  const start = Number(a.startingCapital) || 0;
+  const strategies = (a.strategyIds || []).map(strategyById).filter(Boolean);
+  const isActive = data.activeAccountId === a.id;
+  const phase = accountPhase(a);
+  const { meters, chips } = accountRules(a);
+
+  return el('article', { class: 'card is-clickable account-card', 'data-account-id': a.id },
+    el('header', { class: 'account-card-head' },
+      accountAvatar(a),
+      el('div', { class: 'account-card-id' },
+        el('h2', { class: 'account-card-name' }, el('a', { class: 'account-card-link', href: '#accounts/' + a.id, title: a.name }, accountTitle(a))),
+        el('p', { class: 'account-card-sub' }, accountSubline(a))
+      ),
+      accountStatusBadge(a)
+    ),
+    el('div', { class: 'stat' },
+      el('span', { class: 'stat-label' }, 'Balance'),
+      el('div', { class: 'account-card-figure' },
+        el('span', { class: 'stat-value' }, fmtMoney(a.capital || 0, { dp: 2 })),
+        balanceChange(pnl, start ? pnl / start * 100 : null)
+      )
+    ),
+    meters.length ? el('div', { class: 'account-meters' }, ...meters) : null,
+    chips.length || strategies.length ? el('div', { class: 'chip-row' },
+      ...chips,
+      ...strategies.slice(0, 3).map(s => el('span', { class: 'chip', style: { '--chip-color': s.color } }, ...strategyChipContent(s))),
+      strategies.length > 3 ? el('span', { class: 'chip', title: strategies.slice(3).map(s => s.name).join(', ') }, `+${strategies.length - 3}`) : null
+    ) : null,
+    el('footer', { class: 'card-actions account-card-foot' },
+      el('span', { class: 'account-card-type' }, [accountType(a).label, ACCOUNT_PHASES[phase] || phase].filter(Boolean).join(' · ')),
+      isActive
+        ? activeBadge()
+        : canSelectAccount(a)
+          ? el('button', { class: 'btn btn-tinted btn-sm account-card-action', title: 'Log new trades to this account by default', onClick: () => {
+              activateAccount(a);
+              // The page re-renders on the store change: put focus back on this account.
+              document.querySelector(`[data-account-id="${CSS.escape(a.id)}"] .account-card-link`)?.focus({ preventScroll: true });
+            } }, 'Set active')
+          : null
+    )
+  );
+}
+
+// ── Form ─────────────────────────────────────────────────────────────────
 
 export function openAccountForm(existing = null) {
   const a = existing || { type: 'prop-challenge', status: 'active', strategyIds: [], rules: {} };
@@ -240,7 +318,7 @@ export function openAccountForm(existing = null) {
         ),
         row(
           field('Profit target %', numberInput({ name: 'targetPct',  value: r.targetPct ?? 8, step: '0.1' })),
-          field('Max risk / trade %', numberInput({ name: 'maxRiskPct', value: r.maxRiskPct ?? 1, step: '0.1' }))
+          field('Max risk per trade %', numberInput({ name: 'maxRiskPct', value: r.maxRiskPct ?? 1, step: '0.1' }))
         )
       );
     } else if (type === 'prop-instant') {
@@ -274,27 +352,9 @@ export function openAccountForm(existing = null) {
         field('VPS host', textInput({ name: 'vps', value: a.vps || '', placeholder: 'Optional' })),
         field('Daily loss %', numberInput({ name: 'dailyLossPct', value: r.dailyLossPct ?? 5, step: '0.1' }))
       );
-    } else if (type === 'backtest') {
-      common.push(
-        row(
-          field('Period start', textInput({ name: 'periodStart', type: 'date', value: a.periodStart || '' })),
-          field('Period end',   textInput({ name: 'periodEnd',   type: 'date', value: a.periodEnd   || '' }))
-        ),
-        row(
-          field('Platform', select({ name: 'platform', value: a.platform || 'tradingview', options: [
-            { value: 'tradingview',  label: 'TradingView' },
-            { value: 'mt4',          label: 'MetaTrader 4' },
-            { value: 'mt5',          label: 'MetaTrader 5' },
-            { value: 'ninjatrader',  label: 'NinjaTrader' },
-            { value: 'manual',       label: 'Manual (paper)' },
-            { value: 'other',        label: 'Other' },
-          ]})),
-          field('Risk per trade %', numberInput({ name: 'riskPerTradePct', value: r.riskPerTradePct ?? 1, step: '0.1' }))
-        ),
-        field('Hypothesis', textInput({ name: 'hypothesis', value: a.hypothesis || '', placeholder: 'What is this backtest testing? e.g. "A-grade SOP setups only, 1% fixed risk"' }))
-      );
     }
     common.forEach(c => typeSpecific.appendChild(c));
+    typeSpecific.hidden = !common.length;
   }
 
   // Hook toggle changes
@@ -309,22 +369,22 @@ export function openAccountForm(existing = null) {
 
   const body = el('div', {},
     field('Account name', textInput({ name: 'name', value: a.name || '', placeholder: 'e.g. FTMO 100K Phase 1', required: true })),
-    field('Short display name', textInput({ name: 'displayName', value: a.displayName || '', placeholder: 'e.g. Prime 2K — Challenge 1' }), 'Optional. Your original account name and number are kept.'),
+    field('Short display name', textInput({ name: 'displayName', value: a.displayName || '', placeholder: 'e.g. Prime 2K challenge 1' }), 'Optional. The account name and number are kept.'),
     field('Account type', typeInput),
     row(
-      field('Company / Broker', textInput({ name: 'company', value: a.company || '', placeholder: 'e.g. FTMO' })),
+      field('Company or broker', textInput({ name: 'company', value: a.company || '', placeholder: 'e.g. FTMO' })),
       field('Account number', textInput({ name: 'accountNumber', value: a.accountNumber || '', placeholder: 'Optional' }))
     ),
     row(
       field('Starting capital', numberInput({ name: 'startingCapital', value: a.startingCapital ?? '', placeholder: 'USD', step: '1', required: true })),
       field('Current balance',  numberInput({ name: 'capital',         value: a.capital         ?? '', placeholder: 'USD', step: '0.01' }))
     ),
-    field('Account status', toggleGroup({ name: 'status', value: a.status || 'active', options: statusOpts }), 'Choose the current state. Passed and Blown accounts stay available for review.'),
+    field('Account status', toggleGroup({ name: 'status', value: a.status || 'active', options: statusOpts }), 'Passed and blown accounts stay available for review.'),
     typeSpecific,
-    sectionHeader('Attached strategies'),
+    sectionHeader('Strategies'),
     strategyOptions.length
       ? multiChips({ name: 'strategyIds', values: a.strategyIds || [], options: strategyOptions })
-      : el('div', { class: 'form-empty-note' }, 'Create some strategies first to link them here.')
+      : el('div', { class: 'form-empty-note' }, 'Create a strategy first to link it here.')
   );
 
   openFormPanel({
@@ -332,7 +392,6 @@ export function openAccountForm(existing = null) {
     body,
     width: 600,
     submitLabel: existing ? 'Save changes' : 'Create account',
-    onDelete: existing ? async () => { await deleteAccount(existing.id); toast('Account deleted'); } : null,
     onSubmit: async (form) => {
       const raw = readForm(form, ['strategyIds']);
       const obj = {
@@ -370,11 +429,30 @@ export function openAccountForm(existing = null) {
 function row(...children) { return el('div', { class: 'form-row' }, ...children); }
 function sectionHeader(label) { return el('div', { class: 'form-section' }, label); }
 
+// ── Detail ───────────────────────────────────────────────────────────────
+
+async function confirmDeleteAccount(a, tradeCount) {
+  const ok = await confirmDialog({
+    title: 'Delete this account?',
+    message: `${accountTitle(a)} will be removed. ${tradeCount ? `Its ${countLabel(tradeCount, 'trade')} stay${tradeCount === 1 ? 's' : ''} in the journal without an account. ` : ''}This cannot be undone.`,
+    confirmLabel: 'Delete account',
+    danger: true,
+  });
+  if (!ok) return;
+  try {
+    await deleteAccount(a.id);
+    toast('Account deleted');
+    if (current()?.name === 'accounts' && current()?.param === a.id) go('accounts');
+  } catch (err) {
+    toast(err?.message || 'Could not delete the account. Please retry.', 'error');
+  }
+}
+
 export function renderAccountDetail(id) {
   const root = document.querySelector('[data-page="accounts"]');
   const a = data.accounts.find(x => x.id === id);
   if (!a) { go('accounts'); return; }
-  const type = ACCOUNT_TYPES[a.type] || ACCOUNT_TYPES['own-funds'];
+  const type = accountType(a);
   const strategies = (a.strategyIds || []).map(strategyById).filter(Boolean);
   const trades = data.journals.filter(b => b.accountId === a.id);
   const wins = trades.filter(t => t.result === 'win').length;
@@ -390,139 +468,115 @@ export function renderAccountDetail(id) {
     if (t.result === 'loss') return s - amt;
     return s;
   }, 0);
-  const pnl = (a.capital || 0) - (a.startingCapital || 0);
+  const pnl = cents((a.capital || 0) - (a.startingCapital || 0));
   const pnlPct = a.startingCapital ? (pnl / a.startingCapital) * 100 : 0;
   const isActive = data.activeAccountId === a.id;
-  const { ddUsed, maxLossDollars } = computeDDUsed(a);
+  const phase = accountPhase(a);
+  const { meters, chips } = accountRules(a);
+  const signedR = n => (n > 0 ? '+' : '') + n.toFixed(2) + 'R';
+  const logTrade = () => openJournalForm(null, { accountId: a.id });
 
   const curve = accountEquityCurve(trades, a.startingCapital || 0);
 
   root.innerHTML = '';
-  root.appendChild(el('div', { class: 'page-head' },
-    el('div', {},
-      el('button', { class: 'back-link', onClick: () => go('accounts') },
-        el('span', { html: iconSVG('chevron'), style: { transform: 'rotate(180deg)', display: 'inline-flex' } }), ' All accounts'
-      ),
-      el('div', { class: 'strategy-detail-title' },
-        el('span', { class: 'account-avatar', style: { background: type.bg, color: type.fg } }, initials(a.company || a.name)),
-        el('h1', { class: 'page-title', title: a.name }, a.displayName || a.name || 'Untitled')
-      ),
-      el('div', { class: 'chip-row', style: { marginTop: '10px' } },
-        el('span', { class: 'mini-chip', style: { background: type.bg, color: type.fg, borderColor: type.fg + '55' } }, type.label),
-        accountStatusBadge(a),
-        a.company ? el('span', { class: 'mini-chip' }, a.company) : null,
-        a.accountNumber ? el('span', { class: 'mini-chip' }, '#' + a.accountNumber) : null
-      )
+  root.appendChild(el('div', { class: 'page-head account-detail-head' },
+    el('button', { class: 'back-link account-detail-back', onClick: () => go('accounts') }, icon('chevron-left', 14), 'Accounts'),
+    el('div', { class: 'strategy-detail-title account-detail-title' },
+      accountAvatar(a),
+      el('h1', { class: 'page-title', title: a.name }, accountTitle(a))
     ),
-    el('div', { class: 'bt-detail-actions' },
-      el('button', { class: 'btn btn-ghost', onClick: () => openAccountForm(a) },
-        el('span', { html: iconSVG('edit') }), ' Edit'
-      ),
-      isActive
-        ? el('button', { class: 'btn btn-active', type: 'button', disabled: true, title: 'Default account for new trade entries' },
-            el('span', { html: iconSVG('check') }), ' Selected'
-          )
-        : (a.status === 'passed' || a.status === 'blown')
-          ? null
-          : el('button', { class: 'btn btn-ghost', onClick: () => { setActiveAccount(a.id); toast(`${a.name} selected`); } }, 'Use account'),
-      el('button', { class: 'btn btn-primary', onClick: () => openJournalForm(null, { accountId: a.id }) },
-        el('span', { html: iconSVG('plus') }), ' Add trade'
-      )
+    el('div', { class: 'page-actions account-detail-actions' },
+      !isActive && canSelectAccount(a)
+        ? el('button', { class: 'btn btn-tinted', title: 'Log new trades to this account by default', onClick: () => activateAccount(a) }, 'Set active')
+        : null,
+      el('button', { class: 'btn account-detail-action', 'aria-label': 'Edit account', onClick: () => openAccountForm(a) },
+        icon('edit'), el('span', { class: 'account-detail-action-label' }, 'Edit')),
+      el('button', { class: 'btn btn-ghost-danger account-detail-action', 'aria-label': 'Delete account', onClick: () => confirmDeleteAccount(a, trades.length) },
+        icon('trash'), el('span', { class: 'account-detail-action-label' }, 'Delete'))
     )
   ));
 
-  root.appendChild(el('div', { class: 'detail-grid' },
-    el('div', { class: 'card detail-main' },
-      el('div', { class: 'card-label' }, 'Balance'),
-      el('div', { class: 'account-balance-row', style: { marginTop: '8px' } },
-        el('div', { class: 'balance-main' }, fmtMoney(a.capital || 0, { dp: 0 })),
-        el('div', { class: 'balance-delta ' + (pnl >= 0 ? 'pos' : 'neg') },
-          (pnl >= 0 ? '▲ ' : '▼ ') + fmtMoney(Math.abs(pnl), { dp: 0 }) + ' · ' + fmtPct(pnlPct, 2)
-        )
-      ),
-      el('div', { class: 'balance-bar' },
-        el('div', { class: 'balance-bar-fill', style: { width: ddUsed + '%', background: 'linear-gradient(90deg, var(--gold), var(--red))' } })
-      ),
-      el('div', { class: 'balance-foot' },
-        el('span', {}, maxLossDollars
-          ? `DD limit ${fmtMoney(maxLossDollars, { dp: 0 })}`
-          : 'No DD limit set'),
-        el('span', {}, maxLossDollars ? `DD used ${ddUsed.toFixed(0)}%` : '—')
-      ),
-      a.rules ? el('div', { class: 'rule-pills', style: { marginTop: '14px' } },
-        a.rules.dailyLossPct ? el('span', { class: 'rule-pill' }, `Daily ${a.rules.dailyLossPct}%`) : null,
-        a.rules.maxLossPct   ? el('span', { class: 'rule-pill' }, `Max ${a.rules.maxLossPct}%`) : null,
-        a.rules.targetPct    ? el('span', { class: 'rule-pill' }, `Target ${a.rules.targetPct}%`) : null,
-        a.rules.maxRiskPct   ? el('span', { class: 'rule-pill' }, `Risk ${a.rules.maxRiskPct}%`) : null,
-      ) : null
+  const pnlTone = pnl > 0 ? 'profit' : pnl < 0 ? 'loss' : 'neutral';
+  const detail = el('div', { class: 'account-detail' },
+    el('div', { class: 'chip-row' },
+      isActive ? activeBadge() : null,
+      accountStatusBadge(a),
+      el('span', { class: 'chip', 'data-tone': type.tone }, type.label),
+      phase ? el('span', { class: 'chip' }, ACCOUNT_PHASES[phase] || phase) : null,
+      a.company ? el('span', { class: 'chip' }, a.company) : null,
+      a.accountNumber ? el('span', { class: 'chip num' }, '#' + a.accountNumber) : null
     ),
-    el('div', { class: 'card' },
-      el('div', { class: 'card-label' }, 'Trading performance'),
-      el('div', { class: 'detail-stats' },
-        detailStat(trades.length ? fmtPct(winRate, 1) : '—', 'Win rate'),
-        detailStat(trades.length, 'Total trades'),
-        detailStat(`${wins}W · ${losses}L · ${be}BE`, 'Breakdown'),
-        detailStat(trades.length ? avgR.toFixed(2) + 'R' : '—', 'Avg R / trade'),
-        detailStat((rSum >= 0 ? '+' : '') + rSum.toFixed(2) + 'R', 'Net R'),
-        detailStat((amountSum >= 0 ? '+' : '') + fmtMoney(amountSum, { dp: 0 }), 'Net P&L'),
+    el('div', { class: 'stat-group account-stats' },
+      detailStat('Balance', fmtMoney(a.capital || 0, { dp: 2 }), `Started at ${fmtMoney(a.startingCapital || 0, { dp: 2 })}`),
+      detailStat('P&L since start', fmtMoney(pnl, { sign: true, dp: 2 }), a.startingCapital ? signedPct(pnlPct) : null, pnlTone),
+      detailStat('Win rate', trades.length ? fmtPct(winRate, 1) : '—', `${wins} won, ${losses} lost, ${be} breakeven`),
+      detailStat('Average R', trades.length ? signedR(avgR) : '—', `Net ${signedR(rSum)}`),
+      detailStat('Trades', trades.length, `Net P&L ${fmtMoney(amountSum, { sign: true, dp: 2 })}`)
+    ),
+    el('div', { class: 'account-detail-grid' },
+      meters.length || chips.length ? el('section', { class: 'card' },
+        el('h2', { class: 'card-label' }, 'Rules'),
+        meters.length ? el('div', { class: 'account-meters account-meters-wide' }, ...meters) : null,
+        chips.length ? el('div', { class: 'chip-row account-rule-chips' }, ...chips) : null
+      ) : null,
+      el('section', { class: 'card' },
+        el('h2', { class: 'card-label' }, 'Strategies'),
+        strategies.length
+          ? el('div', { class: 'chip-row' },
+              ...strategies.map(s => el('button', { class: 'chip', style: { '--chip-color': s.color }, 'aria-label': `Open strategy ${s.name}`, onClick: () => go('strategies/' + s.id) }, ...strategyChipContent(s)))
+            )
+          : el('p', { class: 'muted-text' }, 'No strategies linked. Edit the account to attach some.')
       )
     ),
-    el('div', { class: 'card' },
-      el('div', { class: 'card-label' }, 'Linked strategies'),
-      strategies.length
-        ? el('div', { class: 'chip-row', style: { marginTop: '8px' } },
-            ...strategies.map(s => el('span', { class: 'mini-chip', style: { background: s.color + '22', color: s.color, borderColor: s.color + '55', cursor: 'pointer' }, onClick: () => go('strategies/' + s.id) }, s.name))
-          )
-        : el('div', { class: 'muted-text' }, 'No strategies linked yet. Edit the account to attach some.')
+    el('section', { class: 'card' },
+      el('h2', { class: 'card-label' }, 'Equity curve'),
+      trades.length
+        ? el('div', { class: 'account-equity', role: 'img', 'aria-label': `Equity curve over ${countLabel(trades.length, 'trade')}, ${pnl > 0 ? 'up' : pnl < 0 ? 'down' : 'flat'} since the starting balance` },
+            sparkline(curve, 720, 180, pnl >= 0 ? 'var(--chart-pos)' : 'var(--chart-neg)'))
+        : el('p', { class: 'muted-text' }, 'No trades logged for this account yet.')
     )
-  ));
-
-  const chartCard = el('section', { class: 'card' },
-    el('div', { class: 'card-label' }, 'Equity curve')
   );
-  if (trades.length < 1) {
-    chartCard.appendChild(el('div', { class: 'muted-text', style: { padding: '12px 0' } }, 'No trades logged yet — add one to start building the curve.'));
-  } else {
-    const big = el('div', { class: 'account-equity-chart' }, sparkline(curve, 720, 180, pnl >= 0 ? '#F59E0B' : '#F87171'));
-    chartCard.appendChild(big);
-  }
-  root.appendChild(chartCard);
+  root.appendChild(detail);
 
-  const tradesSection = el('section', { class: 'card' },
-    el('div', { class: 'card-head-row' },
-      el('div', { class: 'card-label' }, `Trades · ${trades.length}`),
-      el('button', { class: 'btn btn-primary btn-sm', onClick: () => openJournalForm(null, { accountId: a.id }) },
-        el('span', { html: iconSVG('plus') }), ' Add trade'
-      )
+  const tradesSection = el('section', { class: 'section account-trades' },
+    el('div', { class: 'section-head' },
+      el('h2', { class: 'section-title' }, 'Trades', trades.length ? el('span', { class: 'account-trades-count num' }, trades.length) : null),
+      el('button', { class: 'btn btn-ghost', onClick: logTrade }, icon('plus'), 'Log trade')
     )
   );
   if (trades.length) {
-    const grid = el('div', { class: 'bt-thumb-grid' });
-    trades.forEach(t => {
-      const s = strategyById(journalStrategyIds(t)[0]);
-      const amt = Math.abs(parseFloat(t.amount) || 0);
-      const amtLabel = amt
-        ? (t.result === 'loss' ? '-' : t.result === 'win' ? '+' : '') + fmtMoney(amt, { dp: 0 })
-        : (t.rAchieved ? t.rAchieved + 'R' : '');
-      grid.appendChild(el('div', { class: 'bt-thumb', onClick: () => openJournalDetail(t), style: t.screenshotPath ? { backgroundImage: `url(${t.screenshotPath})` } : {} },
-        el('div', { class: 'bt-thumb-label' },
-          el('span', { class: 'bt-result ' + (t.result || 'be') }, (t.result || 'be').toUpperCase()),
-          el('span', {}, amtLabel)
-        ),
-        s ? el('span', { class: 'bt-thumb-strat', style: { background: s.color + 'cc' } }, s.name) : null
-      ));
-    });
-    tradesSection.appendChild(grid);
+    tradesSection.appendChild(el('div', { class: 'card' }, el('div', { class: 'bt-thumb-grid' }, ...trades.map(tradeThumb))));
   } else {
-    tradesSection.appendChild(el('div', { class: 'muted-text', style: { padding: '12px 0' } }, 'No trades for this account yet.'));
+    tradesSection.appendChild(el('div', { class: 'card' }, el('p', { class: 'empty-inline' }, 'No trades for this account yet.')));
   }
   root.appendChild(tradesSection);
 }
 
-function detailStat(v, l) {
-  return el('div', { class: 'detail-stat' },
-    el('div', { class: 'detail-stat-v' }, String(v)),
-    el('div', { class: 'detail-stat-l' }, l)
+function tradeThumb(t) {
+  const s = strategyById(journalStrategyIds(t)[0]);
+  const result = Object.hasOwn(RESULT_LABELS, t.result) ? t.result : 'be';
+  const sign = result === 'loss' ? '-' : result === 'win' ? '+' : '';
+  const amt = Math.abs(parseFloat(t.amount) || 0);
+  const amtLabel = amt
+    ? sign + fmtMoney(amt, { dp: 0 })
+    : (t.rAchieved ? sign + t.rAchieved + 'R' : '');
+  const shot = t.screenshotPathUrl || t.screenshotPath;
+  const summary = [RESULT_LABELS[result], amtLabel, t.instrument, t.entryDate ? fmtDate(t.entryDate) : null, s?.name].filter(Boolean).join(', ');
+  return el('button', { class: 'bt-thumb account-trade', 'aria-label': `Open trade: ${summary}`, title: summary, onClick: () => openJournalDetail(t) },
+    shot ? el('img', { class: 'account-trade-shot', src: shot, alt: '', loading: 'lazy', decoding: 'async' }) : null,
+    s ? el('span', { class: 'account-trade-strategy', style: { '--chip-color': s.color } }, ...strategyChipContent(s)) : null,
+    el('span', { class: 'bt-thumb-label' },
+      el('span', { class: 'bt-result' + (result === 'be' ? '' : ' ' + result) }, RESULT_LABELS[result]),
+      el('span', {}, amtLabel)
+    )
+  );
+}
+
+function detailStat(label, value, sub = null, tone = '') {
+  return el('div', { class: 'stat' },
+    el('span', { class: 'stat-label' }, label),
+    el('span', { class: 'stat-value' + (tone ? ' ' + tone : '') }, String(value)),
+    sub ? el('span', { class: 'stat-sub num' }, sub) : null
   );
 }
 
@@ -542,13 +596,16 @@ function accountEquityCurve(trades, startAt) {
   return out;
 }
 
-export function emptyState(title, sub, cta, onClick) {
+/**
+ * The shared empty state (also used by the journal and strategies pages).
+ * `opts.icon` names the illustration, `opts.ctaIcon` the icon on the button
+ * (null for none) and `opts.primary` picks the accent or the grey button.
+ */
+export function emptyState(title, sub, cta, onClick, { icon: iconName = 'sparkle', ctaIcon = 'plus', primary = true } = {}) {
   return el('div', { class: 'empty-state' },
-    el('div', { class: 'empty-illus' },
-      el('span', { html: '<svg width="64" height="64" viewBox="0 0 64 64" fill="none"><circle cx="32" cy="32" r="26" stroke="currentColor" stroke-width="1.2" opacity="0.25"/><circle cx="32" cy="32" r="16" stroke="currentColor" stroke-width="1.2" opacity="0.4" stroke-dasharray="3 5"/><circle cx="32" cy="32" r="4" fill="currentColor" opacity="0.7"/></svg>' })
-    ),
-    el('h3', {}, title),
-    el('p', {}, sub),
-    cta ? el('button', { class: 'btn btn-primary', onClick }, el('span', { html: iconSVG('plus') }), ' ' + cta) : null
+    el('span', { class: 'empty-state-icon', 'aria-hidden': 'true', html: iconSVG(iconName, 44) }),
+    el('h2', { class: 'empty-state-title' }, title),
+    el('p', { class: 'empty-state-text' }, sub),
+    cta ? el('button', { class: 'btn' + (primary ? ' btn-primary' : ''), onClick }, ctaIcon ? icon(ctaIcon) : null, cta) : null
   );
 }
