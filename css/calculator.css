@@ -90,6 +90,31 @@
     }
   }
 
+  /* Market-specific fields (futures, perps) take a full row of the card and
+     lay their own fields out two or four across. */
+  .calc-mode-fields {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: var(--sp-4) var(--sp-3);
+  }
+
+  @container calc-inputs (min-width: 540px) {
+    .calc-mode-fields {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+
+    .calc-field-wide {
+      grid-column: span 2;
+    }
+  }
+
+  /* With no stop slider beside it, the risk slider takes the whole row. */
+  .calc:not([data-mode="cfd"]) .calc-risk {
+    grid-column: 1 / -1;
+  }
+
   .calc-control-head {
     display: flex;
     align-items: baseline;

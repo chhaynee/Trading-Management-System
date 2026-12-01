@@ -16,11 +16,28 @@ export const state = {
   maxlossPct: 10,
   targetPct:  8,
 
-  // Trade parameters
+  // Trade parameters (shared by every market)
   riskPct:     1,
-  slPips:      20,
   rr:          2,
   tradesPerDay: 1,
+
+  // Which market the calculator sizes for: 'cfd' | 'futures' | 'perps'
+  mode: 'cfd',
+
+  // CFD (XAU/USD)
+  slPips: 20,
+
+  // Futures: a preset key from FUTURES_CONTRACTS, or 'custom' with its own tick
+  futContract:  'MGC',
+  futStopTicks: 50,
+  futTickSize:  0.1,
+  futTickValue: 1,
+
+  // Perps (USDT/USDC-margined)
+  perpEntry:    60000,
+  perpStop:     59400,
+  perpLeverage: 10,
+  perpFeePct:   0.05,
 };
 
 /** Merge any previously saved values over the defaults. */

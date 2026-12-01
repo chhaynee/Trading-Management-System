@@ -95,4 +95,4 @@ Conventional Commits (`feat(journal): …`, `fix(server): …`, `docs: …`); br
 
 ---
 
-Last verified against the code: 2026-12-01, with the native-UI redesign commit (`feat(ui): redesign the front end in an Apple-native style`); tests run that day, 114/114 passing via `make test`.
+Last verified against the code: 2026-12-01, with the futures and perps calculator modes; tests run that day, 128/128 passing via `make test`.

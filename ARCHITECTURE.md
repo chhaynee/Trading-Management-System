@@ -130,7 +130,7 @@ js/
   sniper.js                 # Sniper Adaptive Flow checklist (localStorage only)
   doctrine.js               # #doctrine/checklist: global checklist editor
   checklist.js              # Reusable checklist editor used by doctrine.js and strategies.js
-  state.js, calc.js, ui.js  # Risk calculator: state (localStorage), pure math, DOM render
+  state.js, calc.js, ui.js  # Risk calculator (CFD, futures, perps): state (localStorage), pure sizing math, DOM render
   theme.js                  # Appearance: Auto / Light / Dark, applied as html[data-theme]
   plans.js, grading.js, discipline.js, sop-checklist.js, sop-rules.js, migrate.js
                             # LEGACY: not reachable from main.js (see "Legacy code & known gaps")
@@ -342,7 +342,7 @@ The same ladder exists in `server.js` (`computeCapState`, attached to `GET /api/
 | `#performance` | `performance.js` | Account/period filters; comparison by instrument, strategy, direction or weekday (`performance-model`); outcome-mix and data-quality panels |
 | `#calendar` | `calendar.js` | Month grid of signed daily P&L by **browser-local** day; days with trades are buttons that open a day sheet listing them |
 | `#sniper` | `sniper.js` | Self-contained Adaptive Flow checklist; state in `localStorage['tms-sniper-state']`; killzones in GMT+7; tier: Day done (≥3 trades), A+ setup (phases 1–4 + ≥3 premium), Baseline, Building, Skip. Never touches the database |
-| `#calculator` | `state.js`/`calc.js`/`ui.js` | XAU/USD lot sizing: lot = risk$ ÷ (SL pips × $10). On entry, syncs balance and rules from the active account. State in `localStorage['rc-state']` |
+| `#calculator` | `state.js`/`calc.js`/`ui.js` | Position sizing for three markets, chosen with a switch in the toolbar. **CFD** (XAU/USD): lot = risk$ ÷ (SL pips × $10). **Futures**: contracts = risk$ ÷ (stop ticks × tick value), rounded down; contract presets in `calc.FUTURES_CONTRACTS` (gold, S&P 500, Nasdaq-100 and crude, each with its micro) plus a custom tick. **Perps** (USDT/USDC-margined): size = risk$ ÷ (entry-to-stop distance + fees), with notional, margin and an estimated liquidation price (isolated margin, 0.5% maintenance) and a warning when the stop lies beyond it. On entry, syncs balance and rules from the active account. State in `localStorage['rc-state']` |
 | `#doctrine/checklist` | `doctrine.js` | Global checklist editor (writes `checks`). Nothing in the UI links to it |
 
 ---
@@ -450,7 +450,7 @@ Inline calculations outside these engines: `pnl-chart.computePnlData` (dashboard
 | `tms-last-backup:<mode>` | localStorage | Browser-mode last backup time |
 | `tms-journal-view`, `tms-sidebar-collapsed`, `tms-compact-mode` | localStorage | View preferences: journal table or gallery; sidebar icon rail (`html[data-sidebar]`); compact density (`html[data-density]`) |
 | `rc-theme` | localStorage | Appearance: `light` or `dark`. A missing key means Auto (follow the system) |
-| `rc-state` | localStorage | Calculator inputs |
+| `rc-state` | localStorage | Calculator inputs for all three markets and the chosen market (`mode`) |
 | `tms-sniper-state` | localStorage | Sniper checklist ticks, timeframe, trade count |
 | `tms-recovery-backups` | IndexedDB | Browser-mode pre-import recovery snapshots |
 
@@ -551,7 +551,7 @@ The practical checklist is in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 - `make test` runs `node --test ../tests/*.test.mjs` inside a throwaway dev container (Node 22). Single file or test: `docker compose -f compose.dev.yaml run --rm app node --test --test-name-pattern="<name>" ../tests/<file>.test.mjs`.
 - `tests/helpers/test-server.mjs` boots `server.js` against a fresh temp DB (`TMS_DB_PATH`) and returns `{ app, db, cleanup }`.
-- Coverage: the server API, schema and migrations, upload retention, the backup/import paths (server and browser model), storage detection, save status, active-account rules, the pure models (`account-model`, `review-model`, `performance-model`, `grading`, cap state), and the design tokens (`design-tokens.test.mjs`: WCAG contrast of every text, control and chart colour pair in both themes). The UI modules and the IndexedDB adapter have no automated tests; check them by hand in both modes.
+- Coverage: the server API, schema and migrations, upload retention, the backup/import paths (server and browser model), storage detection, save status, active-account rules, the pure models (`account-model`, `review-model`, `performance-model`, `grading`, cap state), the calculator's sizing math (`calc.test.mjs`), and the design tokens (`design-tokens.test.mjs`: WCAG contrast of every text, control and chart colour pair in both themes). The UI modules and the IndexedDB adapter have no automated tests; check them by hand in both modes.
 - Host `npm test` only works if `server/node_modules/better-sqlite3` was built for the host's Node version.
 
 ---

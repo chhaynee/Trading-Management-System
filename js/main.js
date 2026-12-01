@@ -4,7 +4,7 @@
 
 import { loadState, state, saveState }  from './state.js';
 import { render, restoreControls,
-         setTrades, setRR }              from './ui.js';
+         setTrades, setRR, setMode }     from './ui.js';
 import { initTheme }                     from './theme.js';
 
 import { loadAll, data, subscribe }      from './store.js';
@@ -45,7 +45,7 @@ function renderCalcMeta() {
   if (!sub) return;
   const active = data.accounts.find(a => a.id === data.activeAccountId);
   if (active) sub.textContent = `Synced with ${active.name}: ${fmtMoney(active.capital || 0, { dp: 0 })}`;
-  else        sub.textContent = 'XAU/USD lot sizing. Add an account to sync its balance.';
+  else        sub.textContent = 'Position sizing. Add an account to sync its balance.';
 }
 
 // ── Shell: sidebar, tab bar and the More sheet ──────────
@@ -117,6 +117,13 @@ function bindInputs() {
   );
   ['tb1','tb2','tb3'].forEach((id, i) =>
     document.getElementById(id).addEventListener('click', () => setTrades(i + 1))
+  );
+  // Market switch and the futures / perps fields
+  document.querySelectorAll('#calc-mode [data-mode]').forEach(btn =>
+    btn.addEventListener('click', () => setMode(btn.dataset.mode))
+  );
+  ['fut-contract', 'fut-stop', 'fut-tick-size', 'fut-tick-value', 'perp-entry', 'perp-stop', 'perp-lev', 'perp-fee'].forEach(id =>
+    document.getElementById(id).addEventListener('input', render)
   );
 }
 

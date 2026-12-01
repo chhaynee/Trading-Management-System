@@ -158,18 +158,26 @@
       <div class="page-head">
         <div>
           <h1 class="page-title">Risk calculator</h1>
-          <p class="page-sub" id="calc-page-sub">XAU/USD lot sizing from the active account balance</p>
+          <p class="page-sub" id="calc-page-sub">Position sizing from the active account balance</p>
+        </div>
+        <div class="page-actions">
+          <!-- The market decides the stop input and the sizing formula. -->
+          <div class="segmented" id="calc-mode" role="group" aria-label="Market">
+            <button type="button" data-mode="cfd" aria-pressed="true">CFD</button>
+            <button type="button" data-mode="futures" aria-pressed="false">Futures</button>
+            <button type="button" data-mode="perps" aria-pressed="false">Perps</button>
+          </div>
         </div>
       </div>
 
       <!-- The size container the two-column layout responds to. -->
-      <div class="calc">
+      <div class="calc" id="calc-root" data-mode="cfd">
         <div class="calc-layout">
           <!-- First in the source so phones show the result before the inputs. -->
           <section class="card calc-result" aria-labelledby="calc-result-title">
             <h2 class="sr-only" id="calc-result-title">Result</h2>
             <div class="stat calc-hero" id="lot-card" data-state="ok">
-              <span class="stat-label">Lot size</span>
+              <span class="stat-label" id="r-lot-label">Lot size</span>
               <span class="stat-value calc-hero-value num" id="r-lot">0.10</span>
               <span class="stat-sub calc-hero-sub">
                 <svg class="calc-hero-warn" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 4 2.8 19.5h18.4z"/><path d="M12 10v4.5"/><circle fill="currentColor" cx="12" cy="16.9" r="0.5"/></svg>
@@ -198,6 +206,27 @@
                   <span class="calc-row-sub num" id="r-profit-sub">2× risk</span>
                 </dt>
                 <dd class="calc-row-value num" id="r-profit">$40.00</dd>
+              </div>
+              <div class="calc-row" data-calc-mode="perps" hidden>
+                <dt class="calc-row-main">
+                  <span>Notional value</span>
+                  <span class="calc-row-sub num" id="r-notional-sub">10× leverage</span>
+                </dt>
+                <dd class="calc-row-value num" id="r-notional">$0.00</dd>
+              </div>
+              <div class="calc-row" data-calc-mode="perps" hidden>
+                <dt class="calc-row-main">
+                  <span>Margin needed</span>
+                  <span class="calc-row-sub num" id="r-margin-sub">0% of balance</span>
+                </dt>
+                <dd class="calc-row-value num" id="r-margin">$0.00</dd>
+              </div>
+              <div class="calc-row" data-calc-mode="perps" hidden>
+                <dt class="calc-row-main">
+                  <span>Estimated liquidation</span>
+                  <span class="calc-row-sub">Isolated margin, 0.5% maintenance</span>
+                </dt>
+                <dd class="calc-row-value num" id="r-liq">—</dd>
               </div>
             </dl>
 
@@ -280,19 +309,83 @@
                 <h2 class="card-title" id="calc-trade-title">Trade</h2>
               </div>
               <div class="calc-controls">
-                <div class="field">
+                <div class="field calc-risk">
                   <div class="calc-control-head">
                     <label class="field-label" for="risk-pct">Risk per trade</label>
                     <span class="calc-control-value num" id="risk-pct-val">1.00%</span>
                   </div>
                   <input class="slider" type="range" id="risk-pct" min="0.25" max="3" step="0.25" value="1">
                 </div>
-                <div class="field">
+                <div class="field" data-calc-mode="cfd">
                   <div class="calc-control-head">
                     <label class="field-label" for="sl-pips">Stop loss</label>
                     <span class="calc-control-value num" id="sl-pips-val">20 pips</span>
                   </div>
                   <input class="slider" type="range" id="sl-pips" min="5" max="150" step="5" value="20">
+                </div>
+
+                <!-- Futures: a contract and a stop in ticks. Options are filled by js/ui.js. -->
+                <div class="calc-mode-fields" data-calc-mode="futures" hidden>
+                  <div class="field calc-field-wide">
+                    <label class="field-label" for="fut-contract">Contract</label>
+                    <select class="select" id="fut-contract"></select>
+                    <span class="field-hint num" id="fut-contract-hint"></span>
+                  </div>
+                  <div class="field calc-field-wide">
+                    <label class="field-label" for="fut-stop">Stop loss</label>
+                    <div class="input-group">
+                      <input class="input num calc-number" type="number" inputmode="decimal" id="fut-stop" min="1" step="1" value="50" aria-describedby="fut-stop-hint">
+                      <span class="input-affix">ticks</span>
+                    </div>
+                    <span class="field-hint num" id="fut-stop-hint"></span>
+                  </div>
+                  <div class="field calc-field-wide" data-fut-custom hidden>
+                    <label class="field-label" for="fut-tick-size">Tick size</label>
+                    <input class="input num calc-number" type="number" inputmode="decimal" id="fut-tick-size" min="0" step="any" value="0.1">
+                    <span class="field-hint">The smallest price step</span>
+                  </div>
+                  <div class="field calc-field-wide" data-fut-custom hidden>
+                    <label class="field-label" for="fut-tick-value">Tick value</label>
+                    <div class="input-group">
+                      <span class="input-affix">$</span>
+                      <input class="input num calc-number" type="number" inputmode="decimal" id="fut-tick-value" min="0" step="any" value="1">
+                    </div>
+                    <span class="field-hint">What one tick is worth per contract</span>
+                  </div>
+                </div>
+
+                <!-- Perps (USDT/USDC-margined): entry, stop, leverage and the fee. -->
+                <div class="calc-mode-fields" data-calc-mode="perps" hidden>
+                  <div class="field">
+                    <label class="field-label" for="perp-entry">Entry price</label>
+                    <div class="input-group">
+                      <span class="input-affix">$</span>
+                      <input class="input num calc-number" type="number" inputmode="decimal" id="perp-entry" min="0" step="any" value="60000">
+                    </div>
+                  </div>
+                  <div class="field">
+                    <label class="field-label" for="perp-stop">Stop price</label>
+                    <div class="input-group">
+                      <span class="input-affix">$</span>
+                      <input class="input num calc-number" type="number" inputmode="decimal" id="perp-stop" min="0" step="any" value="59400" aria-describedby="perp-stop-hint">
+                    </div>
+                    <span class="field-hint num" id="perp-stop-hint"></span>
+                  </div>
+                  <div class="field">
+                    <label class="field-label" for="perp-lev">Leverage</label>
+                    <div class="input-group">
+                      <input class="input num calc-number" type="number" inputmode="decimal" id="perp-lev" min="1" max="125" step="1" value="10">
+                      <span class="input-affix">×</span>
+                    </div>
+                  </div>
+                  <div class="field">
+                    <label class="field-label" for="perp-fee">Fee per side</label>
+                    <div class="input-group">
+                      <input class="input num calc-number" type="number" inputmode="decimal" id="perp-fee" min="0" max="1" step="0.01" value="0.05" aria-describedby="perp-fee-hint">
+                      <span class="input-affix">%</span>
+                    </div>
+                    <span class="field-hint" id="perp-fee-hint">Taker fee; 0 to ignore</span>
+                  </div>
                 </div>
                 <div class="field">
                   <span class="field-label" id="calc-rr-label">R:R ratio</span>
@@ -315,7 +408,7 @@
               </div>
             </section>
 
-            <p class="calc-note">XAU/USD · 10 pips = $1 per 0.01 lot · Lot = risk $ ÷ (SL pips × $10)</p>
+            <p class="calc-note" id="calc-note">XAU/USD · 10 pips = $1 per 0.01 lot · Lot = risk $ ÷ (SL pips × $10)</p>
           </div>
         </div>
       </div>

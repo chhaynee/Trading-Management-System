@@ -1,14 +1,15 @@
 /**
  * ui.js — DOM render layer of the risk calculator.
  *
- * Reads from state, calls calculate(), then writes results into the static
- * markup in index.html. Nothing here knows how values were changed; it only
+ * Reads from state, runs the sizing function for the chosen market (CFD,
+ * futures or perps), then writes results into the static markup in index.html. Nothing here knows how values were changed; it only
  * knows how to display them. Colour is never set here: states go out as
  * attributes (data-state, aria-pressed) and css/calculator.css styles them.
  */
 
 import { state, saveState } from './state.js';
-import { calculate }        from './calc.js';
+import { calculate, calculateFutures, calculatePerps,
+         FUTURES_CONTRACTS, futuresContract } from './calc.js';
 import { data }             from './store.js';
 import { capStateInfo }     from './daily-cap-band.js';
 import { fmtMoney }         from './utils.js';
@@ -26,6 +27,55 @@ function setSliderFill(id) {
 
 function setPressed(button, on) {
   button.setAttribute('aria-pressed', String(on));
+}
+
+// en-US grouping so figures read the same on every machine.
+function usd(value, dp = 2) {
+  return '$' + value.toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp });
+}
+
+// A market price: two decimals for large prices, more for small ones.
+function price(value) {
+  if (value >= 1000) return usd(value, 2);
+  if (value >= 1) return '$' + value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+  return '$' + value.toLocaleString('en-US', { maximumSignificantDigits: 6 });
+}
+
+// A position size in units of the asset.
+function qty(value) {
+  if (value >= 1000) return value.toLocaleString('en-US', { maximumFractionDigits: 2 });
+  if (value >= 1) return value.toLocaleString('en-US', { maximumFractionDigits: 4 });
+  return value.toLocaleString('en-US', { maximumSignificantDigits: 6 });
+}
+
+function trim(value, dp = 4) {
+  return Number(value.toFixed(dp)).toString();
+}
+
+function plural(n, word) {
+  return `${n} ${word}${n === 1 ? '' : 's'}`;
+}
+
+const MODE_NOTES = {
+  cfd:     'XAU/USD · 10 pips = $1 per 0.01 lot · Lot = risk $ ÷ (SL pips × $10)',
+  futures: 'Contracts = risk $ ÷ (stop ticks × tick value), rounded down to whole contracts',
+  perps:   'USDT/USDC-margined · Size = risk $ ÷ (entry to stop distance + fees) · Leverage changes the margin, not the risk',
+};
+
+// Shows the fields and result rows of the chosen market and hides the rest.
+function syncMode() {
+  el('calc-root').dataset.mode = state.mode;
+  document.querySelectorAll('#calc-mode [data-mode]').forEach(btn => setPressed(btn, btn.dataset.mode === state.mode));
+  document.querySelectorAll('[data-calc-mode]').forEach(node => { node.hidden = node.dataset.calcMode !== state.mode; });
+  document.querySelectorAll('[data-fut-custom]').forEach(node => { node.hidden = state.futContract !== 'custom'; });
+  el('calc-note').textContent = MODE_NOTES[state.mode];
+}
+
+function fillContracts() {
+  const select = el('fut-contract');
+  if (select.options.length) return;
+  for (const [key, contract] of Object.entries(FUTURES_CONTRACTS)) select.add(new Option(contract.label, key));
+  select.add(new Option('Custom contract', 'custom'));
 }
 
 function syncTrades() {
@@ -85,6 +135,101 @@ export function setRR(n) {
   render();
 }
 
+export function setMode(mode) {
+  state.mode = ['cfd', 'futures', 'perps'].includes(mode) ? mode : 'cfd';
+  saveState();
+  render();
+}
+
+// ── Result, per market ────────────────────────────────────
+
+// The hero figure with its one-line note; `problem` turns it into a warning.
+function renderHero(label, value, note, problem) {
+  el('r-lot-label').textContent = label;
+  el('r-lot').textContent       = value;
+  el('r-lot-sub').textContent   = note;
+  el('lot-card').dataset.state  = problem ? 'over' : 'ok';
+}
+
+function renderRows({ risk, riskSub, tp, tpSub, profit, profitSub }) {
+  el('r-risk').textContent       = risk;
+  el('r-risk-sub').textContent   = riskSub;
+  el('r-tp').textContent         = tp;
+  el('r-tp-sub').textContent     = tpSub;
+  el('r-profit').textContent     = profit;
+  el('r-profit-sub').textContent = profitSub;
+}
+
+function renderCfd() {
+  const r = calculate(state);
+  const over = r.lotSize > r.maxLot;
+  renderHero('Lot size', r.lotSize.toFixed(2), `${over ? 'exceeds max' : 'max'} ${r.maxLot.toFixed(2)} lot`, over);
+  renderRows({
+    risk: '$' + r.riskDollar.toFixed(2), riskSub: `${state.riskPct.toFixed(2)}% of balance`,
+    tp: r.tpPips + ' pips',               tpSub: `at 1:${state.rr} R:R`,
+    profit: '$' + r.profit.toFixed(2),    profitSub: `${state.rr}× risk`,
+  });
+  return r;
+}
+
+function renderFutures() {
+  const r = calculateFutures(state);
+  const contract = futuresContract(state);
+  el('fut-contract-hint').textContent = contract.tickSize > 0 && contract.tickValue > 0
+    ? `One tick of ${trim(contract.tickSize)} = ${usd(contract.tickValue)} per contract`
+    : 'Enter the tick size and the tick value';
+  el('fut-stop-hint').textContent = r.riskPerContract > 0
+    ? `${trim(r.stopPoints)} points · ${usd(r.riskPerContract)} per contract`
+    : '';
+
+  let note, problem = true;
+  if (r.riskPerContract <= 0)            note = 'Enter a stop and a tick value';
+  else if (r.contracts === 0)            note = `One contract risks ${usd(r.riskPerContract)}, above the ${usd(r.riskDollar)} budget`;
+  else if (r.contracts > r.maxContracts) note = `exceeds max ${plural(r.maxContracts, 'contract')}`;
+  else { note = `max ${plural(r.maxContracts, 'contract')}`; problem = false; }
+  renderHero('Contracts', String(r.contracts), note, problem);
+
+  renderRows({
+    risk: usd(r.actualRisk),
+    riskSub: `${(r.actualRisk / state.balance * 100).toFixed(2)}% of balance, after rounding down`,
+    tp: `${trim(r.tpTicks)} ticks`,
+    tpSub: `${trim(r.tpPoints)} points at 1:${state.rr} R:R`,
+    profit: usd(r.profit),
+    profitSub: `${state.rr}× risk`,
+  });
+  return r;
+}
+
+function renderPerps() {
+  const r = calculatePerps(state);
+  el('perp-stop-hint').textContent = r.valid
+    ? `${r.side === 'long' ? 'Long' : 'Short'} · ${r.stopPct.toFixed(2)}% from entry`
+    : '';
+
+  let note, problem = true;
+  if (!r.valid)                    note = 'Enter an entry price and a different stop price';
+  else if (r.stopBeyondLiq)        note = 'Stop is beyond the estimated liquidation price: lower the leverage';
+  else if (r.marginExceedsBalance) note = 'Margin needed exceeds the balance: raise the leverage';
+  else if (r.size > r.maxSize)     note = `exceeds max ${qty(r.maxSize)}`;
+  else { note = `max ${qty(r.maxSize)}`; problem = false; }
+  renderHero('Position size', r.valid ? qty(r.size) : '0', note, problem);
+
+  renderRows({
+    risk: usd(r.valid ? r.riskDollar : 0),
+    riskSub: `${state.riskPct.toFixed(2)}% of balance` + (r.fees > 0 ? `, incl. ${usd(r.fees)} fees` : ''),
+    tp: r.tpPrice === null ? '—' : price(r.tpPrice),
+    tpSub: `at 1:${state.rr} R:R` + (r.valid ? `, ${r.side}` : ''),
+    profit: usd(r.profit),
+    profitSub: state.perpFeePct > 0 ? 'after fees' : `${state.rr}× risk`,
+  });
+  el('r-notional').textContent     = usd(r.notional);
+  el('r-notional-sub').textContent = `${trim(r.leverage, 2)}× leverage`;
+  el('r-margin').textContent       = usd(r.margin);
+  el('r-margin-sub').textContent   = `${(r.margin / state.balance * 100).toFixed(1)}% of balance`;
+  el('r-liq').textContent          = r.liqPrice === null ? '—' : price(Math.max(0, r.liqPrice));
+  return r;
+}
+
 // ── Main render ───────────────────────────────────────────
 
 export function render() {
@@ -94,9 +239,18 @@ export function render() {
   state.maxlossPct = Math.min(100,  Math.max(0.1, parseFloat(el('maxloss-input').value)  || 10));
   state.targetPct  = Math.min(1000, Math.max(0.1, parseFloat(el('target-input').value)   || 8));
 
-  // Sync slider inputs → state
+  // Sync trade inputs → state
   state.riskPct = parseFloat(el('risk-pct').value);
   state.slPips  = parseInt(el('sl-pips').value);
+  const number = id => parseFloat(el(id).value) || 0;
+  state.futContract  = el('fut-contract').value || state.futContract;
+  state.futStopTicks = Math.max(0, number('fut-stop'));
+  state.futTickSize  = Math.max(0, number('fut-tick-size'));
+  state.futTickValue = Math.max(0, number('fut-tick-value'));
+  state.perpEntry    = Math.max(0, number('perp-entry'));
+  state.perpStop     = Math.max(0, number('perp-stop'));
+  state.perpLeverage = Math.min(125, Math.max(1, number('perp-lev') || 1));
+  state.perpFeePct   = Math.min(1, Math.max(0, number('perp-fee')));
 
   // Update slider fill tracks
   setSliderFill('risk-pct');
@@ -110,33 +264,18 @@ export function render() {
   el('risk-pct').setAttribute('aria-valuetext', riskLabel);
   el('sl-pips').setAttribute('aria-valuetext', slLabel);
 
-  // Run calculations (pure — no DOM access inside)
-  const r = calculate(state);
-
-  // ── Result ────────────────────────────────────────────
-  el('r-lot').textContent    = r.lotSize.toFixed(2);
-  el('r-risk').textContent   = '$' + r.riskDollar.toFixed(2);
-  el('r-tp').textContent     = r.tpPips + ' pips';
-  el('r-profit').textContent = '$' + r.profit.toFixed(2);
-
-  // Lot limit check: the state is styled through data-state, with the words
-  // "exceeds max" and a warning icon so colour is not the only signal.
-  const lotOk = r.lotSize <= r.maxLot;
-  el('r-lot-sub').textContent = lotOk
-    ? `max ${r.maxLot.toFixed(2)} lot`
-    : `exceeds max ${r.maxLot.toFixed(2)} lot`;
-  el('lot-card').dataset.state = lotOk ? 'ok' : 'over';
-
-  // Sub-labels
-  el('r-risk-sub').textContent   = `${state.riskPct.toFixed(2)}% of balance`;
-  el('r-tp-sub').textContent     = `at 1:${state.rr} R:R`;
-  el('r-profit-sub').textContent = `${state.rr}× risk`;
+  // Show the chosen market, then size the position for it (pure: no DOM
+  // access inside the calc functions).
+  syncMode();
+  const r = state.mode === 'futures' ? renderFutures()
+          : state.mode === 'perps'   ? renderPerps()
+          : renderCfd();
 
   // ── Account limits ────────────────────────────────────
-  el('m-balance').textContent      = '$' + state.balance.toLocaleString();
-  el('m-daily').textContent        = '$' + r.dailyLimit.toFixed(0);
-  el('m-max').textContent          = '$' + r.maxLoss.toFixed(0);
-  el('m-target').textContent       = '$' + r.target.toFixed(0);
+  el('m-balance').textContent      = '$' + state.balance.toLocaleString('en-US');
+  el('m-daily').textContent        = usd(r.dailyLimit, 0);
+  el('m-max').textContent          = usd(r.maxLoss, 0);
+  el('m-target').textContent       = usd(r.target, 0);
   el('m-daily-label').textContent  = `Daily limit (${state.dailyPct}%)`;
   el('m-max-label').textContent    = `Max loss (${state.maxlossPct}%)`;
   el('m-target-label').textContent = `Target (${state.targetPct}%)`;
@@ -154,6 +293,18 @@ export function restoreControls() {
   el('target-input').value   = state.targetPct;
   el('risk-pct').value       = state.riskPct;
   el('sl-pips').value        = state.slPips;
+
+  fillContracts();
+  el('fut-contract').value   = state.futContract === 'custom' || FUTURES_CONTRACTS[state.futContract] ? state.futContract : 'MGC';
+  el('fut-stop').value       = state.futStopTicks;
+  el('fut-tick-size').value  = state.futTickSize;
+  el('fut-tick-value').value = state.futTickValue;
+  el('perp-entry').value     = state.perpEntry;
+  el('perp-stop').value      = state.perpStop;
+  el('perp-lev').value       = state.perpLeverage;
+  el('perp-fee').value       = state.perpFeePct;
+  if (!['cfd', 'futures', 'perps'].includes(state.mode)) state.mode = 'cfd';
+  syncMode();
 
   syncRR();
   syncTrades();
