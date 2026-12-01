@@ -135,9 +135,17 @@ function syncCalcWithActiveAccount() {
 }
 
 // ── Boot ────────────────────────────────────────────────
+// The page toolbar is clear at the top of a page and turns to glass once
+// content scrolls under it (css/layout.css reads data-scrolled).
+function syncScrolled() {
+  document.documentElement.toggleAttribute('data-scrolled', window.scrollY > 4);
+}
+
 async function boot() {
   initTheme();
   initWorkspace();
+  window.addEventListener('scroll', syncScrolled, { passive: true });
+  syncScrolled();
   loadState();
 
   restoreControls();

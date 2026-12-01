@@ -34,13 +34,14 @@
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
     min-height: 100dvh;
+    /* The toolbar's glass bleeds sideways to both window edges (it runs under
+       the floating sidebar), and is clipped here. */
+    overflow-x: clip;
   }
 
   .app-main {
     min-width: 0;
     padding-right: var(--safe-right);
-    /* The toolbar's glass bleeds sideways to the edges of this column. */
-    overflow-x: clip;
   }
 
   .app-main:focus {
@@ -131,10 +132,11 @@
   }
 
   /* Account switcher: one block for "which account" and "how is it doing". */
+  /* The active account: an identity row over the balance. */
   .account-switcher {
     display: grid;
-    gap: 2px;
-    padding: var(--sp-2) var(--sp-3) 10px;
+    gap: var(--sp-2);
+    padding: 10px var(--sp-3) var(--sp-3);
     border-radius: var(--radius-md);
     background: var(--surface);
     outline: 0.5px solid var(--border);
@@ -143,54 +145,128 @@
   .account-switcher-control {
     position: relative;
     display: flex;
+    align-items: center;
+    gap: 10px;
     min-width: 0;
+    min-height: max(36px, var(--hit));
+    border-radius: var(--radius-sm);
+  }
+
+  /* Keyboard focus lands on the invisible select; the ring is drawn on the row. */
+  .account-switcher-control:has(.account-switcher-select:focus-visible) {
+    outline: 2px solid var(--focus);
+    outline-offset: 3px;
   }
 
   .account-switcher-avatar {
-    display: none;
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 34px;
+    height: 34px;
+    border-radius: var(--radius-sm);
+    background: var(--fill-2);
+    color: var(--text-2);
+    font-size: var(--fs-footnote);
+    font-weight: var(--fw-semibold);
+    line-height: 1;
   }
 
-  /* A native select dressed as a pop-up button: the label with chevrons at the end. */
-  .account-switcher-select {
-    appearance: none;
+  .account-switcher-text {
+    display: grid;
     flex: 1;
+    gap: 2px;
     min-width: 0;
-    width: 100%;
-    height: max(26px, var(--hit));
-    padding: 0 18px 0 0;
-    border: 0;
-    border-radius: var(--radius-xs);
-    background: var(--select-chevron) no-repeat right 1px center;
-    color: var(--text);
+  }
+
+  .account-switcher-name {
     font-size: var(--fs-subhead);
     font-weight: var(--fw-semibold);
-    text-overflow: ellipsis;
+    line-height: var(--lh-tight);
+    color: var(--text);
+  }
+
+  .account-switcher-meta {
+    font-size: var(--fs-caption);
+    line-height: var(--lh-tight);
+    color: var(--text-3);
+  }
+
+  .account-switcher-chevron {
+    display: grid;
+    flex: none;
+    color: var(--text-3);
+  }
+
+  /* The native select covers the whole row and stays invisible: clicking the
+     row opens the system menu. */
+  .account-switcher-select {
+    appearance: none;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    opacity: 0;
+    font-size: var(--fs-body);
     cursor: pointer;
   }
 
   .account-switcher-select:disabled {
+    cursor: default;
+  }
+
+  .account-switcher-control:has(.account-switcher-select:disabled) .account-switcher-name {
     color: var(--text-2);
     font-weight: var(--fw-regular);
-    cursor: default;
+  }
+
+  .account-switcher-control:has(.account-switcher-select:disabled) .account-switcher-chevron {
+    display: none;
   }
 
   .account-switcher-figures {
     display: flex;
     flex-wrap: wrap;
-    align-items: baseline;
-    gap: 0 var(--sp-2);
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-1) var(--sp-2);
+    padding-top: 10px;
+    border-top: 0.5px solid var(--separator);
   }
 
   .account-switcher-balance {
-    font-size: var(--fs-title-3);
-    font-weight: var(--fw-semibold);
+    font-size: var(--fs-title-2);
+    font-weight: var(--fw-bold);
+    line-height: var(--lh-tight);
     letter-spacing: var(--tracking-tight);
     color: var(--text);
   }
 
+  /* The change since the starting balance, as a small tinted pill. */
   .account-switcher-delta {
-    font-size: var(--fs-footnote);
-    font-weight: var(--fw-medium);
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 3px var(--sp-2);
+    border-radius: var(--radius-pill);
+    background: var(--fill-3);
+    font-size: var(--fs-caption);
+    font-weight: var(--fw-semibold);
+    line-height: var(--lh-tight);
+    white-space: nowrap;
+  }
+
+  .account-switcher-delta.profit {
+    background: var(--profit-soft);
+  }
+
+  .account-switcher-delta.loss {
+    background: var(--loss-soft);
+  }
+
+  .account-switcher-delta-icon {
+    display: grid;
   }
 
   /* Log trade: the one accent button in the shell. */
@@ -457,30 +533,20 @@
     :root[data-sidebar="collapsed"] .account-switcher-control {
       width: 36px;
       height: 36px;
+      min-height: 0;
+      gap: 0;
       border-radius: 50%;
-      background: var(--fill-2);
-    }
-
-    :root[data-sidebar="collapsed"] .account-switcher-control:focus-within {
-      outline: 2px solid var(--focus);
-      outline-offset: 2px;
     }
 
     :root[data-sidebar="collapsed"] .account-switcher-avatar {
-      display: grid;
-      place-items: center;
       width: 100%;
       height: 100%;
-      font-size: var(--fs-footnote);
-      font-weight: var(--fw-semibold);
-      color: var(--text-2);
+      border-radius: 50%;
     }
 
-    :root[data-sidebar="collapsed"] .account-switcher-select {
-      position: absolute;
-      inset: 0;
-      height: 100%;
-      opacity: 0;
+    :root[data-sidebar="collapsed"] .account-switcher-text,
+    :root[data-sidebar="collapsed"] .account-switcher-chevron {
+      display: none;
     }
 
     :root[data-sidebar="collapsed"] .sidebar-log {
@@ -529,12 +595,15 @@
     justify-content: space-between;
     gap: var(--sp-2) var(--sp-4);
     min-height: var(--toolbar-h);
-    margin-bottom: var(--sp-5);
-    padding: var(--sp-2) 0;
+    margin-bottom: var(--sp-4);
+    padding: var(--sp-4) 0 var(--sp-3);
   }
 
-  /* The glass sits on a pseudo-element so it can run the full width of the
-     main column while the title and actions stay on the content grid. */
+  /* The toolbar is clear while a page is at its top, so the title sits on the
+     window like a large title. Once content scrolls under it (main.js sets
+     data-scrolled on <html>) it turns to glass. The glass sits on a
+     pseudo-element so it can run the full width of the window while the title
+     and actions stay on the content grid. */
   .page-head::before {
     content: "";
     position: absolute;
@@ -544,6 +613,12 @@
     -webkit-backdrop-filter: var(--glass-filter);
     backdrop-filter: var(--glass-filter);
     border-bottom: 0.5px solid var(--separator);
+    opacity: 0;
+    transition: opacity var(--dur-2) var(--ease);
+  }
+
+  :root[data-scrolled] .page-head::before {
+    opacity: 1;
   }
 
   .page-head > :first-child {

@@ -7,7 +7,7 @@
 
 import { data, subscribe, setActiveAccount, loadAll } from './store.js';
 import { getMode } from './db.js';
-import { el, accountLabel, confirmDialog, customSelect, fmtMoney, fmtPct, initials } from './utils.js';
+import { el, accountLabel, confirmDialog, customSelect, fmtMoney, fmtPct, initials, iconSVG, ACCOUNT_TYPES } from './utils.js';
 import { storageStatus, subscribeStorageStatus, updateStorageStatus } from './storage-status.js';
 import { canSelectAccount, accountPnl } from './account-model.js';
 import { getThemePreference, setThemePreference } from './theme.js';
@@ -16,6 +16,7 @@ const DENSITY_KEY = 'tms-compact-mode';   // '1' = compact, anything else = comf
 
 let accountControl;
 let accountAvatar;
+let accountName, accountMeta;
 let accountFigures;
 let accountBalance;
 let accountDelta;
@@ -119,8 +120,15 @@ function renderAccounts() {
   accountControl.setValue(data.activeAccountId || '');
 
   const active = data.accounts.find(a => a.id === data.activeAccountId);
+  const type = active ? ACCOUNT_TYPES[active.type] : null;
   accountFigures.hidden = !active;
-  accountAvatar.textContent = active ? initials(active.displayName || active.name || '') : '–';
+  accountAvatar.textContent = active ? initials(active.company || active.displayName || active.name || '') : '–';
+  accountAvatar.style.background = type ? type.bg : '';
+  accountAvatar.style.color = type ? type.fg : '';
+  accountName.textContent = active ? (active.displayName || active.name || 'Untitled account')
+    : available.length ? 'Choose an account' : data.accounts.length ? 'No accounts available' : 'No accounts yet';
+  accountMeta.textContent = active ? [type?.label, '#' + String(active.id || '').slice(-5)].filter(Boolean).join(' · ') : '';
+  accountMeta.hidden = !active;
   if (!active) {
     accountControl.title = 'Active account: the default for new trades';
     return;
@@ -137,6 +145,7 @@ function renderAccounts() {
     accountDelta.className = 'account-switcher-delta num ' + (pnl > 0 ? 'profit' : pnl < 0 ? 'loss' : 'neutral');
     accountDelta.replaceChildren(
       el('span', { class: 'sr-only' }, 'Change since starting balance: '),
+      ...(pnl ? [el('span', { class: 'account-switcher-delta-icon', 'aria-hidden': 'true', html: iconSVG(pnl > 0 ? 'triangle-up' : 'triangle-down', 9) })] : []),
       `${fmtMoney(pnl, { sign: true, dp: 2 })} (${pnl > 0 ? '+' : ''}${fmtPct(pct, 2)})`,
     );
     accountDelta.title = `Change since the starting balance of ${fmtMoney(start, { dp: 2 })}`;
@@ -145,18 +154,26 @@ function renderAccounts() {
 
 function initAccountSwitcher() {
   const slot = document.getElementById('account-switcher');
-  // A native select from the shared helper; the shell gives it its own pop-up button look.
+  // The visible row (avatar, name, type) is plain markup. A native select lies
+  // invisibly over it, so a click anywhere opens the system's own menu and the
+  // row looks the same however a browser draws its selects.
   accountControl = customSelect([{ value: '', label: 'Loading accounts…' }], '', id => setActiveAccount(id));
   accountControl.disabled = true;
   accountControl.id = 'account-switcher-select';
   accountControl.className = 'account-switcher-select';
   accountControl.setAttribute('aria-label', 'Active account');
-  accountAvatar = el('span', { class: 'account-switcher-avatar', 'aria-hidden': 'true' });
+  accountAvatar = el('span', { class: 'account-switcher-avatar', 'aria-hidden': 'true' }, '–');
+  accountName = el('span', { class: 'account-switcher-name truncate' }, 'Loading accounts…');
+  accountMeta = el('span', { class: 'account-switcher-meta truncate', hidden: '' });
   accountBalance = el('span', { class: 'account-switcher-balance num' });
   accountDelta = el('span', { class: 'account-switcher-delta num' });
   accountFigures = el('div', { class: 'account-switcher-figures', hidden: '' }, accountBalance, accountDelta);
   slot.replaceChildren(
-    el('div', { class: 'account-switcher-control' }, accountAvatar, accountControl),
+    el('div', { class: 'account-switcher-control' },
+      accountAvatar,
+      el('span', { class: 'account-switcher-text', 'aria-hidden': 'true' }, accountName, accountMeta),
+      el('span', { class: 'account-switcher-chevron', 'aria-hidden': 'true', html: iconSVG('chevron-up-down', 14) }),
+      accountControl),
     accountFigures,
   );
 }

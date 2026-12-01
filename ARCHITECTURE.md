@@ -499,16 +499,16 @@ Account types take their colour from `ACCOUNT_TYPES[type].tone` (prop challenge 
 
 - **Cascade layers**, declared in `tokens.css`: `reset, tokens, base, layout, components, pages, overrides`. Every rule lives in one layer: `layout.css` in `layout`, `components.css` and `forms.css` in `components`, each page stylesheet in `pages`. Unlayered CSS would beat every layer, so there is none (not even a `<style>` block in `index.html`).
 - **No colour literals outside `tokens.css`**, in CSS or JS. No `!important` (the reduced-motion reset is the one exception). No theme-specific rules outside `tokens.css`: a component that needs a different value per theme needs a token.
-- **State lives on `<html>`:** `data-theme="light|dark"` (always set by `theme.js`), `data-density="compact"`, `data-sidebar="collapsed"`. An inline script in `index.html` sets them before first paint.
+- **State lives on `<html>`:** `data-theme="light|dark"` (always set by `theme.js`), `data-density="compact"`, `data-sidebar="collapsed"`. An inline script in `index.html` sets them before first paint. `main.js` also toggles `data-scrolled` while the page is scrolled away from its top.
 - **Breakpoints:** `max-width: 860px` = compact shell (tab bar, docked sheets); `max-width: 640px` = phone, one column; `pointer: coarse` = touch sizing (44px targets, iOS type scale). Compact density is a desktop-only preference.
 - `prefers-reduced-motion`, `prefers-reduced-transparency` and `prefers-contrast: more` are honoured in `base.css` and `tokens.css`.
 - **Stylesheet order in `index.html`:** fonts, `tokens`, `base`, `layout`, `components`, `forms`, then the page files.
 
 ### Shell (`index.html`, `css/layout.css`, `js/main.js`, `js/workspace.js`)
 
-- **Desktop:** a floating glass sidebar on the left: app icon and name, the account switcher (active account, balance, change since the starting balance), **Log trade** (the one global way to log a trade), navigation in three groups, the save/connection status line, **Data & backups**, and a settings popover (Appearance: Auto / Light / Dark; Density: Comfortable / Compact). It collapses to an icon rail.
+- **Desktop:** a floating glass sidebar on the left: app icon and name, the account switcher (avatar, name and type of the active account over its balance and the change since the starting balance; a native `<select>` lies invisibly over the identity row, so a click opens the system menu), **Log trade** (the one global way to log a trade), navigation in three groups, the save/connection status line, **Data & backups**, and a settings popover (Appearance: Auto / Light / Dark; Density: Comfortable / Compact). It collapses to an icon rail.
 - **Compact shell (≤ 860px):** a floating glass tab bar (Home, Journal, Checklist, Calculator, More) with a detached round Log-trade button. **More** opens the sidebar as a bottom sheet (`inert` + focus trap + Esc). Routes without a tab highlight More.
-- **Page toolbar:** every page starts with a sticky glass `.page-head` (`.page-title`, an optional one-line `.page-sub`, `.page-actions`), usually followed by a `.filter-bar`.
+- **Page toolbar:** every page starts with a sticky `.page-head` (`.page-title`, an optional one-line `.page-sub`, `.page-actions`), usually followed by a `.filter-bar`. It is clear while the page is at its top, so the title sits on the window like a large title. Once content scrolls under it (`html[data-scrolled]`) it turns to glass that runs the full window width, under the floating sidebar.
 
 ### Component patterns
 

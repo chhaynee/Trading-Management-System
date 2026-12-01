@@ -182,7 +182,7 @@
     --fs-title-3: 17px;      /* toolbar title, sheet title */
     --fs-title-2: 20px;      /* section titles */
     --fs-title-1: 24px;      /* large figures */
-    --fs-page-title: 22px;   /* the title in the page toolbar */
+    --fs-page-title: 26px;   /* the title in the page toolbar */
     --fs-large-title: 30px;  /* hero figures */
 
     --lh-tight: 1.2;
@@ -370,7 +370,7 @@
       --fs-title-3: 17px;
       --fs-title-2: 22px;
       --fs-title-1: 28px;
-      --fs-page-title: 24px;
+      --fs-page-title: 28px;
       --fs-large-title: 32px;
 
       --control-h: 44px;
@@ -405,7 +405,7 @@
       --gap: 12px;
       --gutter: 20px;
       --toolbar-h: 48px;
-      --fs-page-title: 20px;
+      --fs-page-title: 22px;
     }
   }
 
