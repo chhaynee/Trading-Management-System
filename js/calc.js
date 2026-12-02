@@ -8,9 +8,12 @@
  *   calculateFutures() futures (whole contracts)
  *   calculatePerps()   perpetual swaps margined in USD stablecoins (linear),
  *                      sized from a stop in points
+ *   challengeRisk()    risk per trade that keeps a prop challenge alive
  *
- * All three share the account side: the risk budget is a percentage of the
- * balance, and the daily loss limit caps the size of each of the day's trades.
+ * The three sizing functions share the account side: the risk budget is a
+ * percentage of the balance, and the daily loss limit caps the size of each of
+ * the day's trades. In Challenge mode, challengeRisk() works out that risk
+ * budget instead of a fixed percentage.
  */
 
 // XAU/USD: $10 per pip per 1.00 lot (10 pips = $1 per 0.01 lot).
@@ -47,6 +50,43 @@ function accountLimits(s) {
 }
 
 /**
+ * Risk per trade for a prop challenge with a static drawdown: the fail line
+ * stays at startBalance × (1 − maxloss%) however much the account gains.
+ *
+ *   room = balance − floor           what is left before the account fails
+ *   risk = min(room ÷ losses, toGo ÷ rr)
+ *
+ * The first term lets `losses` losing trades in a row stay above the line; the
+ * second stops the risk from overshooting the target, since one win at the
+ * chosen R:R already pays what is left (`capped`). The result is floored to
+ * the cent. A breached or reached account has no risk to take.
+ * @param {object} s — { balance, startBalance, maxlossPct, targetPct, rr, lossesToFail }
+ */
+export function challengeRisk(s) {
+  const balance       = s.balance;
+  const start         = s.startBalance > 0 ? s.startBalance : balance;
+  const floor         = Math.round(start * (100 - s.maxlossPct)) / 100;
+  const targetBalance = Math.round(start * (100 + s.targetPct)) / 100;
+  const room          = Math.max(0, balance - floor);
+  const toGo          = Math.max(0, targetBalance - balance);
+  const wholeLosses   = Math.floor(Number(s.lossesToFail));
+  const losses        = wholeLosses >= 1 ? wholeLosses : 6;
+  const status        = balance <= floor ? 'breached' : balance >= targetBalance ? 'reached' : 'ok';
+
+  const bySurvival = room / losses;
+  const byTarget   = toGo / s.rr;
+  const ok         = status === 'ok';
+  const risk       = ok ? Math.floor(Math.min(bySurvival, byTarget) * 100 + EPSILON) / 100 : 0;
+
+  return {
+    floor, room, targetBalance, toGo, losses, risk,
+    riskPct: balance > 0 ? risk / balance * 100 : 0,
+    capped: ok && byTarget < bySurvival,
+    status,
+  };
+}
+
+/**
  * CFD lots for XAU/USD: lot = risk $ ÷ (stop-loss pips × $10).
  * @param {object} s — state snapshot
  */
@@ -57,7 +97,11 @@ export function calculate(s) {
   const profit  = riskDollar * s.rr;
   const maxLot  = dailyLimit / (s.tradesPerDay * s.slPips * PIP_VAL);
 
-  return { dailyLimit, maxLoss, target, riskDollar, lotSize, tpPips, profit, maxLot };
+  // Challenge sizing rounds the lot down so the trade never risks more than the budget.
+  const lotFloor     = Math.floor(lotSize * 100 + EPSILON) / 100;
+  const lotFloorRisk = lotFloor * s.slPips * PIP_VAL;
+
+  return { dailyLimit, maxLoss, target, riskDollar, lotSize, lotFloor, lotFloorRisk, tpPips, profit, maxLot };
 }
 
 /** The tick size and value in force: a preset, or the user's own contract. */

@@ -261,12 +261,14 @@
                 <div class="calc-row">
                   <dt class="calc-row-main">
                     <span id="m-max-label">Max loss (10%)</span>
+                    <span class="calc-row-sub num" id="m-max-sub"></span>
                   </dt>
                   <dd class="calc-row-value num" id="m-max">$200</dd>
                 </div>
                 <div class="calc-row">
                   <dt class="calc-row-main">
                     <span id="m-target-label">Target (8%)</span>
+                    <span class="calc-row-sub num" id="m-target-sub"></span>
                   </dt>
                   <dd class="calc-row-value num" id="m-target">$160</dd>
                 </div>
@@ -308,6 +310,14 @@
                     <span class="input-affix">%</span>
                   </div>
                 </div>
+                <div class="field calc-start-balance" data-risk-rule="challenge" hidden>
+                  <label class="field-label" for="start-balance-input">Starting balance</label>
+                  <div class="input-group">
+                    <span class="input-affix">$</span>
+                    <input class="input num calc-number" type="number" inputmode="decimal" id="start-balance-input" min="100" max="10000000" step="100" value="2000" aria-describedby="start-balance-hint">
+                  </div>
+                  <span class="field-hint" id="start-balance-hint">Sets the fail line and the target</span>
+                </div>
               </div>
             </section>
 
@@ -316,12 +326,33 @@
                 <h2 class="card-title" id="calc-trade-title">Trade</h2>
               </div>
               <div class="calc-controls">
-                <div class="field calc-risk">
+                <div class="field calc-field-full">
+                  <span class="field-label" id="risk-rule-label">Risk rule</span>
+                  <div class="segmented segmented-block" id="risk-rule" role="group" aria-labelledby="risk-rule-label" aria-describedby="risk-rule-hint">
+                    <button type="button" data-rule="fixed" aria-pressed="true">Fixed %</button>
+                    <button type="button" data-rule="challenge" aria-pressed="false">Challenge</button>
+                  </div>
+                  <span class="field-hint" id="risk-rule-hint">Challenge: risk a share of the room above the fail line</span>
+                </div>
+                <div class="field calc-risk" data-risk-rule="fixed">
                   <div class="calc-control-head">
                     <label class="field-label" for="risk-pct">Risk per trade</label>
                     <span class="calc-control-value num" id="risk-pct-val">1.00%</span>
                   </div>
                   <input class="slider" type="range" id="risk-pct" min="0.25" max="3" step="0.25" value="1">
+                </div>
+                <div class="field calc-field-full calc-challenge" data-risk-rule="challenge" hidden>
+                  <div class="calc-control-head">
+                    <span class="field-label">Risk per trade</span>
+                    <span class="calc-control-value num" id="rule-risk-val">$0.00 · 0.00%</span>
+                  </div>
+                  <div class="calc-challenge-body">
+                    <span class="field-hint num" id="rule-risk-hint"></span>
+                    <div class="calc-losses">
+                      <label class="field-label" for="losses-input">Losses to fail</label>
+                      <input class="input num calc-number" type="number" inputmode="numeric" id="losses-input" aria-describedby="rule-risk-hint" min="1" max="20" step="1" value="6">
+                    </div>
+                  </div>
                 </div>
                 <div class="field" data-calc-mode="cfd">
                   <div class="calc-control-head">

@@ -2,7 +2,7 @@
 // and perpetual-swap size.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { calculate, calculateFutures, calculatePerps, FUTURES_CONTRACTS } from '../js/calc.js';
+import { calculate, calculateFutures, calculatePerps, challengeRisk, FUTURES_CONTRACTS } from '../js/calc.js';
 
 const account = { balance: 10000, dailyPct: 5, maxlossPct: 10, targetPct: 8, riskPct: 1, rr: 2, tradesPerDay: 1 };
 const near = (actual, expected, message) => assert.ok(Math.abs(actual - expected) < 1e-6, `${message}: ${actual} != ${expected}`);
@@ -141,4 +141,110 @@ test('perps: a short whose target would fall to zero or below has no take-profit
   const r = perp({ perpSide: 'short', rr: 5, perpEntry: 100, perpStopPts: 30 });
   assert.equal(r.tpPrice, null);
   assert.equal(r.profit, 0);
+});
+
+const vest = (extra) => challengeRisk({ balance: 1000, startBalance: 1000, maxlossPct: 6, targetPct: 10, rr: 2, lossesToFail: 6, ...extra });
+
+test('challenge: a fresh $1,000 account risks a sixth of the $60 room', () => {
+  const r = vest();
+  near(r.floor, 940, 'floor');
+  near(r.room, 60, 'room');
+  near(r.targetBalance, 1100, 'target balance');
+  near(r.toGo, 100, 'to go');
+  assert.equal(r.losses, 6);
+  near(r.risk, 10, 'risk');
+  near(r.riskPct, 1, 'risk pct');
+  assert.equal(r.capped, false);
+  assert.equal(r.status, 'ok');
+});
+
+test('challenge: a loss shrinks the risk, rounded down to the cent', () => {
+  const r = vest({ balance: 990 });
+  near(r.room, 50, 'room');
+  near(r.risk, 8.33, 'risk');
+  near(r.riskPct, 8.33 / 990 * 100, 'risk pct');
+});
+
+test('challenge: profit grows the room because the fail line is static', () => {
+  const r = vest({ balance: 1050 });
+  near(r.floor, 940, 'floor');
+  near(r.room, 110, 'room');
+  near(r.risk, 18.33, 'risk');
+  assert.equal(r.capped, false);
+});
+
+test('challenge: near the target the risk is what one win at the chosen R:R needs', () => {
+  const a = vest({ balance: 1070 });
+  near(a.risk, 15, 'risk at 2R');
+  assert.equal(a.capped, true);
+  near(vest({ balance: 1070, rr: 3 }).risk, 10, 'risk at 3R');
+});
+
+test('challenge: at or below the fail line there is no risk', () => {
+  const at = vest({ balance: 940 });
+  assert.equal(at.status, 'breached');
+  assert.equal(at.risk, 0);
+  assert.equal(at.riskPct, 0);
+  const below = vest({ balance: 930 });
+  assert.equal(below.status, 'breached');
+  assert.equal(below.risk, 0);
+  assert.equal(below.riskPct, 0);
+  assert.equal(below.room, 0);
+});
+
+test('challenge: at or above the target there is no risk', () => {
+  for (const balance of [1100, 1120]) {
+    const r = vest({ balance });
+    assert.equal(r.status, 'reached', String(balance));
+    assert.equal(r.risk, 0);
+    assert.equal(r.toGo, 0);
+  }
+});
+
+test('challenge: losses to fail is a whole number of at least 1, else 6', () => {
+  const cases = [[4, 4], [4.7, 4], [0, 6], [-2, 6], ['', 6], [NaN, 6], [undefined, 6]];
+  for (const [input, expected] of cases) {
+    assert.equal(vest({ lossesToFail: input }).losses, expected, String(input));
+  }
+  near(vest({ lossesToFail: 4 }).risk, 15, 'risk at 4 losses');
+});
+
+test('challenge: missing start balance uses the balance', () => {
+  near(vest({ startBalance: undefined }).floor, 940, 'undefined start');
+  near(vest({ startBalance: 0 }).floor, 940, 'zero start');
+});
+
+test('challenge: the risk never crosses the fail line or overshoots the target', () => {
+  for (let balance = 941; balance <= 1099; balance++) {
+    for (let rr = 2; rr <= 5; rr++) {
+      for (let losses = 1; losses <= 8; losses++) {
+        const r = vest({ balance, rr, lossesToFail: losses });
+        const where = `balance ${balance}, rr ${rr}, losses ${losses}`;
+        assert.ok(r.risk >= 0, `${where}: negative risk`);
+        assert.ok(r.risk <= r.room + 1e-9, `${where}: risk ${r.risk} crosses the fail line`);
+        assert.ok(r.risk * losses <= r.room + 1e-9, `${where}: ${losses} losses of ${r.risk} cross the fail line`);
+        assert.ok(r.risk <= r.toGo / rr + 1e-9, `${where}: risk ${r.risk} overshoots the target`);
+      }
+    }
+  }
+});
+
+test('challenge: the risk is floored, not rounded', () => {
+  near(vest({ balance: 980 }).risk, 6.66, 'risk');
+});
+
+test('challenge: the exact boundaries are decided on cents, not float noise', () => {
+  assert.equal(challengeRisk({ balance: 110, startBalance: 100, maxlossPct: 6, targetPct: 10, rr: 2, lossesToFail: 6 }).status, 'reached');
+  assert.equal(challengeRisk({ balance: 95.95, startBalance: 101, maxlossPct: 5, targetPct: 10, rr: 2, lossesToFail: 6 }).status, 'breached');
+});
+
+test('CFD: the lot rounded down to 0.01 and what it really risks', () => {
+  const base = { dailyPct: 5, maxlossPct: 10, targetPct: 8, rr: 2, tradesPerDay: 1 };
+  const r = calculate({ ...base, balance: 960, riskPct: 20 / 960 * 100, slPips: 30 });
+  near(r.lotFloor, 0.06, 'lot floor');
+  near(r.lotFloorRisk, 18, 'lot floor risk');
+  const fixed = calculate({ ...base, balance: 2000, riskPct: 1, slPips: 20 });
+  near(fixed.lotSize, 0.1, 'lot size');
+  near(fixed.lotFloor, 0.1, 'lot floor');
+  assert.equal(calculate({ ...base, balance: 960, riskPct: 0.1, slPips: 30 }).lotFloor, 0);
 });

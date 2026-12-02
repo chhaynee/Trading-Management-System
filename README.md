@@ -16,7 +16,7 @@ Built with plain HTML/CSS/JavaScript and an optional tiny local server, packaged
 - **Cumulative P&L chart** — filter by time range, account, strategy, or account status
 - **Sniper Adaptive Flow** — a 5-phase pre-trade checklist that automatically grades your setup (A+ / Baseline / Building / Skip) and tells you what position size to take
 - **Trade calendar** — see your wins/losses day by day
-- **Risk calculator** — position sizing for CFDs (XAU/USD lots), futures (whole contracts, with presets for gold, S&P 500, Nasdaq-100 and crude, or your own tick) and perps on GC, NQ and ES (the USD order size from your stop in points, with margin and an estimated liquidation price)
+- **Risk calculator** — position sizing for CFDs (XAU/USD lots), futures (whole contracts, with presets for gold, S&P 500, Nasdaq-100 and crude, or your own tick) and perps on GC, NQ and ES (the USD order size from your stop in points, with margin and an estimated liquidation price). A **Challenge** risk rule sizes every market for a prop challenge: it risks a share of the room above a fixed fail line and never more than one win at your R:R needs to reach the target
 - **Works offline** — your data is yours, stored locally (SQLite file or browser IndexedDB)
 - **Review trades quickly** — searchable Table/Gallery views, account and date filters, sorting, and clear filtered counts
 - **Compare recorded performance** — the Performance workspace groups outcomes by instrument, strategy, direction, or entry weekday, with account/period filters, cash coverage, average results, and transparent formulas
@@ -278,7 +278,7 @@ One-off overrides work too: `make up-prod TMS_PORT=8080`.
 | **Calendar** | Day-by-day overview of trades |
 | **Performance** | Compare recorded results by instrument, strategy, direction, or entry weekday. Every metric shares the account and period filters. Missing amounts are excluded from cash metrics; sample counts and coverage remain visible. Multi-strategy groups overlap, while the overall summary counts each trade once. |
 | **Sniper Entry** | The Orderflow Sniper Adaptive Flow — a 5-phase pre-trade checklist that grades your setup and tells you what size to take |
-| **Risk Calculator** | Position sizing from your balance and risk per trade. Switch between **CFD** (lots from a stop in pips), **Futures** (whole contracts from a stop in ticks) and **Perps** (the USD amount to enter on GC, NQ or ES from the entry price and a stop in points, with leverage, fees and an estimated liquidation price). |
+| **Risk Calculator** | Position sizing from your balance and risk per trade. Switch between **CFD** (lots from a stop in pips), **Futures** (whole contracts from a stop in ticks) and **Perps** (the USD amount to enter on GC, NQ or ES from the entry price and a stop in points, with leverage, fees and an estimated liquidation price). The **risk rule** is either **Fixed %** (a slider) or **Challenge**: from the starting balance it draws a fail line and a target, and risks the room above the fail line divided by how many losses in a row you want to survive, capped so one win reaches the target. At or below the fail line, at or above the target, or when the risk rounds to $0.00, it shows no size. CFD lots are rounded down to 0.01. |
 | **Data & backups** (sidebar, or More on phones) | Download a complete backup, or import one with a preview (Merge or Replace). In a browser copy, **Reconnect to saved workspace** returns to the server. |
 
 ---

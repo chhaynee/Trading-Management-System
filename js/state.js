@@ -27,6 +27,12 @@ export const state = {
   maxlossPct: 10,
   targetPct:  8,
 
+  // Risk rule: 'fixed' (a % of balance) or 'challenge' (a share of the room
+  // above a static fail line set from the starting balance)
+  riskRule:     'fixed',
+  startBalance: 2000,
+  lossesToFail: 6,
+
   // Trade parameters (shared by every market)
   riskPct:     1,
   rr:          2,
@@ -68,6 +74,9 @@ export function loadState() {
         .map(([key, defaults]) => [key, { ...defaults, ...(markets[key] || {}) }]));
       if (!PERP_MARKET_DEFAULTS[state.perpMarket]) state.perpMarket = 'GC';
       if (state.perpSide !== 'short') state.perpSide = 'long';
+      if (state.riskRule !== 'challenge') state.riskRule = 'fixed';
+      state.lossesToFail = Number(state.lossesToFail) >= 1 ? Math.floor(state.lossesToFail) : 6;
+      if (!(values.startBalance > 0)) state.startBalance = state.balance;
     }
   } catch {
     // Silently ignore — corrupt or missing storage; defaults are fine.

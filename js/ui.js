@@ -8,7 +8,7 @@
  */
 
 import { state, saveState } from './state.js';
-import { calculate, calculateFutures, calculatePerps,
+import { calculate, calculateFutures, calculatePerps, challengeRisk,
          FUTURES_CONTRACTS, futuresContract } from './calc.js';
 import { data }             from './store.js';
 import { capStateInfo }     from './daily-cap-band.js';
@@ -92,6 +92,12 @@ function syncMode() {
   syncPerpControls();
 }
 
+// Shows the fields of the chosen risk rule (fixed % or challenge).
+function syncRiskRule() {
+  document.querySelectorAll('#risk-rule [data-rule]').forEach(btn => setPressed(btn, btn.dataset.rule === state.riskRule));
+  document.querySelectorAll('[data-risk-rule]').forEach(node => { node.hidden = node.dataset.riskRule !== state.riskRule; });
+}
+
 function fillContracts() {
   const select = el('fut-contract');
   if (select.options.length) return;
@@ -172,6 +178,12 @@ export function setPerpSide(side) {
   render();
 }
 
+export function setRiskRule(rule) {
+  state.riskRule = rule === 'challenge' ? 'challenge' : 'fixed';
+  saveState();
+  render();
+}
+
 export function setMode(mode) {
   state.mode = ['cfd', 'futures', 'perps'].includes(mode) ? mode : 'cfd';
   saveState();
@@ -197,20 +209,32 @@ function renderRows({ risk, riskSub, tp, tpSub, profit, profitSub }) {
   el('r-profit-sub').textContent = profitSub;
 }
 
-function renderCfd() {
-  const r = calculate(state);
-  const over = r.lotSize > r.maxLot;
-  renderHero('Lot size', r.lotSize.toFixed(2), `${over ? 'exceeds max' : 'max'} ${r.maxLot.toFixed(2)} lot`, over);
+// The sub-line of the Risk row: where the percentage came from.
+function riskSub(s) {
+  return `${s.riskPct.toFixed(2)}% of balance` + (state.riskRule === 'challenge' ? ' · Challenge rule' : '');
+}
+
+function renderCfd(s) {
+  const r = calculate(s);
+  const challenge = state.riskRule === 'challenge';
+  const lot = challenge ? r.lotFloor : r.lotSize;
+  const risk = challenge ? r.lotFloorRisk : r.riskDollar;
+  const over = lot > r.maxLot;
+  if (challenge && r.lotFloor === 0) {
+    renderHero('Lot size', '0.00', `One 0.01 lot risks ${usd(0.01 * s.slPips * 10)}, above the ${usd(r.riskDollar)} budget`, true);
+  } else {
+    renderHero('Lot size', lot.toFixed(2), `${over ? 'exceeds max' : 'max'} ${r.maxLot.toFixed(2)} lot`, over);
+  }
   renderRows({
-    risk: '$' + r.riskDollar.toFixed(2), riskSub: `${state.riskPct.toFixed(2)}% of balance`,
+    risk: '$' + risk.toFixed(2),          riskSub: riskSub(s),
     tp: r.tpPips + ' pips',               tpSub: `at 1:${state.rr} R:R`,
-    profit: '$' + r.profit.toFixed(2),    profitSub: `${state.rr}× risk`,
+    profit: '$' + (challenge ? risk * state.rr : r.profit).toFixed(2), profitSub: `${state.rr}× risk`,
   });
   return r;
 }
 
-function renderFutures() {
-  const r = calculateFutures(state);
+function renderFutures(s) {
+  const r = calculateFutures(s);
   const contract = futuresContract(state);
   el('fut-contract-hint').textContent = contract.tickSize > 0 && contract.tickValue > 0
     ? `One tick of ${trim(contract.tickSize)} = ${usd(contract.tickValue)} per contract`
@@ -228,7 +252,7 @@ function renderFutures() {
 
   renderRows({
     risk: usd(r.actualRisk),
-    riskSub: `${(r.actualRisk / state.balance * 100).toFixed(2)}% of balance, after rounding down`,
+    riskSub: `${(r.actualRisk / s.balance * 100).toFixed(2)}% of balance, after rounding down` + (state.riskRule === 'challenge' ? ' · Challenge rule' : ''),
     tp: `${trim(r.tpTicks)} ticks`,
     tpSub: `${trim(r.tpPoints)} points at 1:${state.rr} R:R`,
     profit: usd(r.profit),
@@ -237,9 +261,9 @@ function renderFutures() {
   return r;
 }
 
-function renderPerps() {
+function renderPerps(s) {
   const market = currentPerp();
-  const r = calculatePerps({ ...state, perpEntry: market.entry, perpStopPts: market.stopPts, perpLeverage: market.leverage });
+  const r = calculatePerps({ ...s, perpEntry: market.entry, perpStopPts: market.stopPts, perpLeverage: market.leverage });
   el('perp-sl-hint').textContent = r.valid
     ? `Stop at ${price(r.stopPrice)}, ${r.stopPct.toFixed(2)}% from entry`
     : '';
@@ -254,7 +278,7 @@ function renderPerps() {
 
   renderRows({
     risk: usd(r.valid ? r.riskDollar : 0),
-    riskSub: `${state.riskPct.toFixed(2)}% of balance` + (r.fees > 0 ? `, incl. ${usd(r.fees)} fees` : ''),
+    riskSub: riskSub(s) + (r.fees > 0 ? `, incl. ${usd(r.fees)} fees` : ''),
     tp: r.tpPrice === null ? '—' : price(r.tpPrice),
     tpSub: `${trim(r.tpPoints)} points at 1:${state.rr} R:R`,
     profit: usd(r.profit),
@@ -265,9 +289,19 @@ function renderPerps() {
   el('r-stop').textContent       = r.stopPrice === null ? '—' : price(r.stopPrice);
   el('r-stop-sub').textContent   = r.valid ? `${trim(r.points)} points ${r.side === 'long' ? 'below' : 'above'} entry, ${r.side}` : '';
   el('r-margin').textContent     = usd(r.margin);
-  el('r-margin-sub').textContent = `${(r.margin / state.balance * 100).toFixed(1)}% of balance at ${trim(r.leverage, 2)}×`;
+  el('r-margin-sub').textContent = `${(r.margin / s.balance * 100).toFixed(1)}% of balance at ${trim(r.leverage, 2)}×`;
   el('r-liq').textContent        = r.liqPrice === null ? '—' : price(Math.max(0, r.liqPrice));
   return r;
+}
+
+// The Challenge rule's risk figure and the line that explains where it came from.
+function renderChallenge(c) {
+  el('rule-risk-val').textContent = `${usd(c.risk)} · ${c.riskPct.toFixed(2)}%`;
+  el('rule-risk-hint').textContent =
+      c.status === 'breached' ? `At or below the ${usd(c.floor)} fail line`
+    : c.status === 'reached'  ? `Target of ${usd(c.targetBalance)} reached`
+    : c.capped ? `Capped: ${usd(c.toGo)} to the target ÷ 1:${state.rr} R:R`
+    : `${usd(c.room)} above the ${usd(c.floor)} fail line ÷ ${c.losses}`;
 }
 
 // ── Main render ───────────────────────────────────────────
@@ -278,6 +312,10 @@ export function render() {
   state.dailyPct   = Math.min(100,  Math.max(0.1, parseFloat(el('daily-input').value)    || 5));
   state.maxlossPct = Math.min(100,  Math.max(0.1, parseFloat(el('maxloss-input').value)  || 10));
   state.targetPct  = Math.min(1000, Math.max(0.1, parseFloat(el('target-input').value)   || 8));
+
+  state.startBalance = parseFloat(el('start-balance-input').value) > 0
+    ? parseFloat(el('start-balance-input').value) : state.balance;
+  state.lossesToFail = parseFloat(el('losses-input').value);
 
   // Sync trade inputs → state
   state.riskPct = parseFloat(el('risk-pct').value);
@@ -308,18 +346,43 @@ export function render() {
   // Show the chosen market, then size the position for it (pure: no DOM
   // access inside the calc functions).
   syncMode();
-  const r = state.mode === 'futures' ? renderFutures()
-          : state.mode === 'perps'   ? renderPerps()
-          : renderCfd();
+  syncRiskRule();
+  const challenge = state.riskRule === 'challenge';
+  const c = challengeRisk(state);
+  const snapshot = challenge ? { ...state, riskPct: c.riskPct } : state;
+  const r = state.mode === 'futures' ? renderFutures(snapshot)
+          : state.mode === 'perps'   ? renderPerps(snapshot)
+          : renderCfd(snapshot);
+  if (challenge) {
+    renderChallenge(c);
+    if (c.status !== 'ok' || c.risk <= 0) {
+      const label = el('r-lot-label').textContent;
+      const note = c.status === 'breached' ? 'At or below the fail line: no new trades'
+                 : c.status === 'reached'  ? 'Target reached: no risk needed'
+                 : 'Risk rounds to $0.00: no trade to size';
+      renderHero(label, '—', note, c.status !== 'reached');
+    }
+  }
 
   // ── Account limits ────────────────────────────────────
   el('m-balance').textContent      = '$' + state.balance.toLocaleString('en-US');
   el('m-daily').textContent        = usd(r.dailyLimit, 0);
-  el('m-max').textContent          = usd(r.maxLoss, 0);
-  el('m-target').textContent       = usd(r.target, 0);
   el('m-daily-label').textContent  = `Daily limit (${state.dailyPct}%)`;
-  el('m-max-label').textContent    = `Max loss (${state.maxlossPct}%)`;
-  el('m-target-label').textContent = `Target (${state.targetPct}%)`;
+  if (challenge) {
+    el('m-max-label').textContent    = 'Fail line';
+    el('m-max').textContent          = usd(c.floor, Number.isInteger(c.floor) ? 0 : 2);
+    el('m-max-sub').textContent      = usd(c.room) + ' left';
+    el('m-target-label').textContent = 'Target';
+    el('m-target').textContent       = usd(c.targetBalance, Number.isInteger(c.targetBalance) ? 0 : 2);
+    el('m-target-sub').textContent   = usd(c.toGo) + ' to go';
+  } else {
+    el('m-max-label').textContent    = `Max loss (${state.maxlossPct}%)`;
+    el('m-max').textContent          = usd(r.maxLoss, 0);
+    el('m-max-sub').textContent      = '';
+    el('m-target-label').textContent = `Target (${state.targetPct}%)`;
+    el('m-target').textContent       = usd(r.target, 0);
+    el('m-target-sub').textContent   = '';
+  }
   renderDailyUsage();
 
   saveState();
@@ -332,6 +395,8 @@ export function restoreControls() {
   el('daily-input').value    = state.dailyPct;
   el('maxloss-input').value  = state.maxlossPct;
   el('target-input').value   = state.targetPct;
+  el('start-balance-input').value = Math.round(state.startBalance * 100) / 100;
+  el('losses-input').value   = state.lossesToFail;
   el('risk-pct').value       = state.riskPct;
   el('sl-pips').value        = state.slPips;
 
@@ -344,6 +409,7 @@ export function restoreControls() {
   el('perp-fee').value       = state.perpFeePct;
   if (!['cfd', 'futures', 'perps'].includes(state.mode)) state.mode = 'cfd';
   syncMode();
+  syncRiskRule();
 
   syncRR();
   syncTrades();

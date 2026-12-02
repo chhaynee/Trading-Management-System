@@ -95,4 +95,4 @@ Conventional Commits (`feat(journal): …`, `fix(server): …`, `docs: …`); br
 
 ---
 
-Last verified against the code: 2026-12-02, with perps sizing from a stop in points; tests run that day, 129/129 passing via `make test`.
+Last verified against the code: 2026-12-02, with the Challenge risk rule in the calculator; tests run that day, 141/141 passing via `make test`.

@@ -4,7 +4,7 @@
 
 import { loadState, state, saveState }  from './state.js';
 import { render, restoreControls,
-         setTrades, setRR, setMode,
+         setTrades, setRR, setMode, setRiskRule,
          setPerpMarket, setPerpSide }    from './ui.js';
 import { initTheme }                     from './theme.js';
 
@@ -123,8 +123,11 @@ function bindInputs() {
   document.querySelectorAll('#calc-mode [data-mode]').forEach(btn =>
     btn.addEventListener('click', () => setMode(btn.dataset.mode))
   );
-  ['fut-contract', 'fut-stop', 'fut-tick-size', 'fut-tick-value', 'perp-entry', 'perp-sl', 'perp-lev', 'perp-fee'].forEach(id =>
+  ['start-balance-input', 'losses-input', 'fut-contract', 'fut-stop', 'fut-tick-size', 'fut-tick-value', 'perp-entry', 'perp-sl', 'perp-lev', 'perp-fee'].forEach(id =>
     document.getElementById(id).addEventListener('input', render)
+  );
+  document.querySelectorAll('#risk-rule [data-rule]').forEach(btn =>
+    btn.addEventListener('click', () => setRiskRule(btn.dataset.rule))
   );
   document.querySelectorAll('#perp-market [data-market]').forEach(btn =>
     btn.addEventListener('click', () => setPerpMarket(btn.dataset.market))
@@ -138,6 +141,7 @@ function syncCalcWithActiveAccount() {
   const a = data.accounts.find(x => x.id === data.activeAccountId);
   if (!a) return;
   state.balance = a.capital || state.balance;
+  state.startBalance = a.startingCapital || a.capital || state.startBalance;
   if (a.rules?.dailyLossPct) state.dailyPct   = a.rules.dailyLossPct;
   if (a.rules?.maxLossPct)   state.maxlossPct = a.rules.maxLossPct;
   if (a.rules?.targetPct)    state.targetPct  = a.rules.targetPct;
@@ -232,7 +236,7 @@ async function boot() {
       journal:   renderJournalPage,
       calendar:  renderCalendarPage,
       performance: renderPerformancePage,
-      calculator: renderCalcMeta,
+      calculator: () => { syncCalcWithActiveAccount(); renderCalcMeta(); },
       doctrine:  () => r.param === 'checklist' ? renderDoctrineChecklistPage() : null,
     };
     routes[r.name]?.();

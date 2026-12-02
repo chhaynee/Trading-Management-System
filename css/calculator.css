@@ -115,6 +115,40 @@
     grid-column: 1 / -1;
   }
 
+  /* A field that takes the whole row of the Trade card (the risk rule and
+     the Challenge risk read-out). */
+  .calc-field-full {
+    grid-column: 1 / -1;
+  }
+
+  /* Challenge risk: the explanation sits beside Losses to fail on wide
+     containers and above it on narrow ones. */
+  .calc-challenge-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: end;
+    gap: var(--sp-3);
+  }
+
+  .calc-losses {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-1);
+  }
+
+  @container calc-inputs (min-width: 540px) {
+    .calc-challenge-body {
+      grid-template-columns: minmax(0, 1fr) 8rem;
+      gap: var(--sp-4);
+    }
+  }
+
+  /* Starting balance is the fifth Account field and shows in Challenge only:
+     a row of its own keeps it from leaving an empty cell at any width. */
+  .calc-start-balance {
+    grid-column: 1 / -1;
+  }
+
   .calc-control-head {
     display: flex;
     align-items: baseline;
@@ -189,6 +223,8 @@
     color: var(--text-3);
     font-size: var(--fs-footnote);
   }
+
+  .calc-row-sub:empty { display: none; }
 
   .calc-row-value {
     font-weight: var(--fw-semibold);
