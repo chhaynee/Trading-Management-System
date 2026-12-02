@@ -68,64 +68,77 @@ test('futures: the presets carry the exchange tick values', () => {
   assert.deepEqual([FUTURES_CONTRACTS.MCL.tickSize, FUTURES_CONTRACTS.MCL.tickValue], [0.01, 1]);
 });
 
-test('perps: a long is sized from the distance between entry and stop', () => {
-  const r = calculatePerps({ ...account, perpEntry: 100, perpStop: 95, perpLeverage: 10, perpFeePct: 0 });
+// Perps: one unit gains or loses $1 per point, so the stop in points and the
+// risk fix the units, and the entry price turns them into the USD order size.
+const perp = (extra) => calculatePerps({ ...account, perpSide: 'long', perpLeverage: 10, perpFeePct: 0, ...extra });
+
+test('perps: order size in USD = risk × entry ÷ stop points', () => {
+  const r = perp({ perpEntry: 25000, perpStopPts: 50 });
   assert.equal(r.valid, true);
   assert.equal(r.side, 'long');
-  near(r.size, 20, 'size');
-  near(r.notional, 2000, 'notional');
-  near(r.margin, 200, 'margin');
-  near(r.stopPct, 5, 'stop distance');
-  near(r.tpPrice, 110, 'take profit');
+  near(r.units, 2, 'units');
+  near(r.orderSize, 100 * 25000 / 50, 'order size');
+  near(r.margin, 5000, 'margin at 10x');
+  near(r.stopPrice, 24950, 'stop price');
+  near(r.stopPct, 0.2, 'stop distance');
+  near(r.tpPoints, 100, 'target in points');
+  near(r.tpPrice, 25100, 'take profit');
   near(r.profit, 200, 'profit');
   near(r.fees, 0, 'fees');
-  near(r.liqPrice, 90.5, 'liquidation');
+  near(r.liqPrice, 25000 * (1 - 0.1 + 0.005), 'liquidation');
   assert.equal(r.stopBeyondLiq, false);
   assert.equal(r.marginExceedsBalance, false);
-  near(r.maxSize, 100, 'daily size ceiling');
+  near(r.maxUnits, 10, 'daily unit ceiling');
+  near(r.maxOrderSize, 250000, 'daily order ceiling');
 });
 
-test('perps: a stop above the entry is a short', () => {
-  const r = calculatePerps({ ...account, perpEntry: 100, perpStop: 105, perpLeverage: 10, perpFeePct: 0 });
+test('perps: a short puts the stop above the entry and the target below', () => {
+  const r = perp({ perpSide: 'short', perpEntry: 4000, perpStopPts: 10 });
   assert.equal(r.side, 'short');
-  near(r.size, 20, 'size');
-  near(r.tpPrice, 90, 'take profit');
-  near(r.liqPrice, 109.5, 'liquidation');
+  near(r.units, 10, 'units');
+  near(r.orderSize, 40000, 'order size');
+  near(r.stopPrice, 4010, 'stop price');
+  near(r.tpPrice, 3980, 'take profit');
+  near(r.liqPrice, 4000 * (1 + 0.1 - 0.005), 'liquidation');
   assert.equal(r.stopBeyondLiq, false);
+});
+
+test('perps: anything but short is a long', () => {
+  assert.equal(perp({ perpSide: undefined, perpEntry: 6800, perpStopPts: 10 }).side, 'long');
 });
 
 test('perps: fees are part of the risk, so the loss at the stop equals the budget', () => {
-  const r = calculatePerps({ ...account, perpEntry: 100, perpStop: 95, perpLeverage: 10, perpFeePct: 0.05 });
-  near(r.size, 100 / (5 + 195 * 0.0005), 'size');
-  near(r.size * 5 + r.fees, 100, 'price loss plus fees');
-  assert.ok(r.profit < 2 * 100, 'fees come off the profit too');
+  const r = perp({ perpEntry: 4000, perpStopPts: 10, perpFeePct: 0.05 });
+  near(r.units, 100 / (10 + (4000 + 3990) * 0.0005), 'units');
+  near(r.units * 10 + r.fees, 100, 'price loss plus fees');
+  near(r.orderSize, r.units * 4000, 'order size follows the units');
+  assert.ok(r.profit < 200, 'fees come off the profit too');
 });
 
 test('perps: too much leverage puts the stop beyond liquidation', () => {
-  const r = calculatePerps({ ...account, perpEntry: 100, perpStop: 95, perpLeverage: 50, perpFeePct: 0 });
-  near(r.liqPrice, 98.5, 'liquidation');
+  const r = perp({ perpEntry: 25000, perpStopPts: 200, perpLeverage: 100 });
+  near(r.liqPrice, 24875, 'liquidation');
   assert.equal(r.stopBeyondLiq, true);
 });
 
 test('perps: margin above the balance is flagged', () => {
-  const r = calculatePerps({ ...account, riskPct: 3, perpEntry: 100, perpStop: 99.9, perpLeverage: 1, perpFeePct: 0 });
-  near(r.margin, 300000, 'margin');
+  const r = perp({ riskPct: 3, perpEntry: 6800, perpStopPts: 1, perpLeverage: 1 });
+  near(r.orderSize, 2040000, 'order size');
   assert.equal(r.marginExceedsBalance, true);
 });
 
-test('perps: missing or equal prices give no position', () => {
-  for (const prices of [{ perpEntry: 100, perpStop: 100 }, { perpEntry: 0, perpStop: 95 }, { perpEntry: 100, perpStop: NaN }]) {
-    const r = calculatePerps({ ...account, ...prices, perpLeverage: 10, perpFeePct: 0 });
-    assert.equal(r.valid, false);
-    assert.equal(r.size, 0);
-    assert.equal(r.notional, 0);
+test('perps: a missing price, a missing stop or a stop at or below zero gives no position', () => {
+  for (const extra of [{ perpEntry: 0, perpStopPts: 10 }, { perpEntry: 4000, perpStopPts: 0 }, { perpEntry: 4000, perpStopPts: NaN }, { perpEntry: 10, perpStopPts: 10 }]) {
+    const r = perp(extra);
+    assert.equal(r.valid, false, JSON.stringify(extra));
+    assert.equal(r.units, 0);
+    assert.equal(r.orderSize, 0);
     assert.equal(r.profit, 0);
   }
 });
 
 test('perps: a short whose target would fall to zero or below has no take-profit price', () => {
-  const r = calculatePerps({ ...account, rr: 5, perpEntry: 100, perpStop: 130, perpLeverage: 2, perpFeePct: 0 });
-  assert.equal(r.side, 'short');
+  const r = perp({ perpSide: 'short', rr: 5, perpEntry: 100, perpStopPts: 30 });
   assert.equal(r.tpPrice, null);
   assert.equal(r.profit, 0);
 });

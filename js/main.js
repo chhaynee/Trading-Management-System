@@ -4,7 +4,8 @@
 
 import { loadState, state, saveState }  from './state.js';
 import { render, restoreControls,
-         setTrades, setRR, setMode }     from './ui.js';
+         setTrades, setRR, setMode,
+         setPerpMarket, setPerpSide }    from './ui.js';
 import { initTheme }                     from './theme.js';
 
 import { loadAll, data, subscribe }      from './store.js';
@@ -122,8 +123,14 @@ function bindInputs() {
   document.querySelectorAll('#calc-mode [data-mode]').forEach(btn =>
     btn.addEventListener('click', () => setMode(btn.dataset.mode))
   );
-  ['fut-contract', 'fut-stop', 'fut-tick-size', 'fut-tick-value', 'perp-entry', 'perp-stop', 'perp-lev', 'perp-fee'].forEach(id =>
+  ['fut-contract', 'fut-stop', 'fut-tick-size', 'fut-tick-value', 'perp-entry', 'perp-sl', 'perp-lev', 'perp-fee'].forEach(id =>
     document.getElementById(id).addEventListener('input', render)
+  );
+  document.querySelectorAll('#perp-market [data-market]').forEach(btn =>
+    btn.addEventListener('click', () => setPerpMarket(btn.dataset.market))
+  );
+  document.querySelectorAll('#perp-side [data-side]').forEach(btn =>
+    btn.addEventListener('click', () => setPerpSide(btn.dataset.side))
   );
 }
 

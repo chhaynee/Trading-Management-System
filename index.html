@@ -193,6 +193,20 @@
                 </dt>
                 <dd class="calc-row-value num" id="r-risk">$20.00</dd>
               </div>
+              <div class="calc-row" data-calc-mode="perps" hidden>
+                <dt class="calc-row-main">
+                  <span>Position size</span>
+                  <span class="calc-row-sub" id="r-units-sub">1 unit = $1 per point</span>
+                </dt>
+                <dd class="calc-row-value num" id="r-units">0 units</dd>
+              </div>
+              <div class="calc-row" data-calc-mode="perps" hidden>
+                <dt class="calc-row-main">
+                  <span>Stop loss</span>
+                  <span class="calc-row-sub num" id="r-stop-sub"></span>
+                </dt>
+                <dd class="calc-row-value num" id="r-stop">—</dd>
+              </div>
               <div class="calc-row">
                 <dt class="calc-row-main">
                   <span>Take profit</span>
@@ -206,13 +220,6 @@
                   <span class="calc-row-sub num" id="r-profit-sub">2× risk</span>
                 </dt>
                 <dd class="calc-row-value num" id="r-profit">$40.00</dd>
-              </div>
-              <div class="calc-row" data-calc-mode="perps" hidden>
-                <dt class="calc-row-main">
-                  <span>Notional value</span>
-                  <span class="calc-row-sub num" id="r-notional-sub">10× leverage</span>
-                </dt>
-                <dd class="calc-row-value num" id="r-notional">$0.00</dd>
               </div>
               <div class="calc-row" data-calc-mode="perps" hidden>
                 <dt class="calc-row-main">
@@ -354,22 +361,41 @@
                   </div>
                 </div>
 
-                <!-- Perps (USDT/USDC-margined): entry, stop, leverage and the fee. -->
+                <!-- Perps (USD-margined): the market, the side, the entry price and the stop
+                     in points give the USD order size. Each market keeps its own price,
+                     stop and leverage (js/ui.js). -->
                 <div class="calc-mode-fields" data-calc-mode="perps" hidden>
+                  <div class="field calc-field-wide">
+                    <span class="field-label" id="perp-market-label">Market</span>
+                    <div class="segmented segmented-block" id="perp-market" role="group" aria-labelledby="perp-market-label" aria-describedby="perp-market-hint">
+                      <button type="button" data-market="GC" aria-pressed="true">GC</button>
+                      <button type="button" data-market="NQ" aria-pressed="false">NQ</button>
+                      <button type="button" data-market="ES" aria-pressed="false">ES</button>
+                    </div>
+                    <span class="field-hint" id="perp-market-hint">Gold</span>
+                  </div>
+                  <div class="field calc-field-wide">
+                    <span class="field-label" id="perp-side-label">Direction</span>
+                    <div class="segmented segmented-block" id="perp-side" role="group" aria-labelledby="perp-side-label">
+                      <button type="button" data-side="long" aria-pressed="true">Long</button>
+                      <button type="button" data-side="short" aria-pressed="false">Short</button>
+                    </div>
+                  </div>
                   <div class="field">
                     <label class="field-label" for="perp-entry">Entry price</label>
                     <div class="input-group">
                       <span class="input-affix">$</span>
-                      <input class="input num calc-number" type="number" inputmode="decimal" id="perp-entry" min="0" step="any" value="60000">
+                      <input class="input num calc-number" type="number" inputmode="decimal" id="perp-entry" min="0" step="any" value="4000" aria-describedby="perp-entry-hint">
                     </div>
+                    <span class="field-hint" id="perp-entry-hint">Use the current price</span>
                   </div>
                   <div class="field">
-                    <label class="field-label" for="perp-stop">Stop price</label>
+                    <label class="field-label" for="perp-sl">Stop loss</label>
                     <div class="input-group">
-                      <span class="input-affix">$</span>
-                      <input class="input num calc-number" type="number" inputmode="decimal" id="perp-stop" min="0" step="any" value="59400" aria-describedby="perp-stop-hint">
+                      <input class="input num calc-number" type="number" inputmode="decimal" id="perp-sl" min="0" step="any" value="10" aria-describedby="perp-sl-hint">
+                      <span class="input-affix">points</span>
                     </div>
-                    <span class="field-hint num" id="perp-stop-hint"></span>
+                    <span class="field-hint num" id="perp-sl-hint"></span>
                   </div>
                   <div class="field">
                     <label class="field-label" for="perp-lev">Leverage</label>

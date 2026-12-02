@@ -6,7 +6,8 @@
  *
  *   calculate()        CFD (XAU/USD lots)
  *   calculateFutures() futures (whole contracts)
- *   calculatePerps()   perpetual swaps, USDT/USDC-margined (linear)
+ *   calculatePerps()   perpetual swaps margined in USD stablecoins (linear),
+ *                      sized from a stop in points
  *
  * All three share the account side: the risk budget is a percentage of the
  * balance, and the daily loss limit caps the size of each of the day's trades.
@@ -95,45 +96,56 @@ export function calculateFutures(s) {
 }
 
 /**
- * Perpetual swaps margined in USDT/USDC: size = risk $ ÷ loss per unit, where
- * the loss per unit is the distance from entry to stop plus the fees to open
- * and to stop out. A stop below the entry is a long, above it a short.
+ * Perpetual swaps margined in USD stablecoins (linear), sized from a stop in
+ * points. One unit of size gains or loses $1 for every point the price moves,
+ * so:
+ *
+ *   units      = risk $ ÷ (stop points + fees per unit)
+ *   order size = units × entry price        (the USD amount to enter)
+ *              = risk $ × entry ÷ stop points, before fees
+ *   margin     = order size ÷ leverage
+ *
+ * Fees per unit are the opening and the stop-out fee: fee% × (entry + stop).
  * Leverage does not change the size or the risk, only the margin it ties up
  * and how close the liquidation price sits.
  */
 export function calculatePerps(s) {
   const { dailyLimit, maxLoss, target, riskDollar } = accountLimits(s);
-  const entry    = Number(s.perpEntry);
-  const stop     = Number(s.perpStop);
+  const entry    = Number(s.perpEntry) || 0;
+  const points   = Number(s.perpStopPts) || 0;
+  const side     = s.perpSide === 'short' ? 'short' : 'long';
   const leverage = Math.max(1, Number(s.perpLeverage) || 1);
   const fee      = Math.max(0, Number(s.perpFeePct) || 0) / 100;
-  const valid    = entry > 0 && stop > 0 && entry !== stop;
-  const side     = stop > entry ? 'short' : 'long';
-  const empty    = { dailyLimit, maxLoss, target, riskDollar, valid, side, leverage, size: 0, notional: 0, margin: 0,
-    stopPct: 0, tpPrice: null, profit: 0, fees: 0, liqPrice: null, stopBeyondLiq: false, marginExceedsBalance: false, maxSize: 0 };
+  const stop     = side === 'long' ? entry - points : entry + points;
+  const valid    = entry > 0 && points > 0 && stop > 0;
+  const empty    = { dailyLimit, maxLoss, target, riskDollar, valid, side, leverage,
+    entry, points, stopPrice: valid ? stop : null, stopPct: 0, tpPoints: points * s.rr, tpPrice: null,
+    units: 0, orderSize: 0, margin: 0, profit: 0, fees: 0,
+    liqPrice: null, stopBeyondLiq: false, marginExceedsBalance: false, maxUnits: 0, maxOrderSize: 0 };
   if (!valid) return empty;
 
-  const distance    = Math.abs(entry - stop);
-  const lossPerUnit = distance + (entry + stop) * fee;
-  const size        = riskDollar / lossPerUnit;
-  const notional    = size * entry;
-  const margin      = notional / leverage;
-  const target1     = side === 'long' ? entry + distance * s.rr : entry - distance * s.rr;
+  const lossPerUnit = points + (entry + stop) * fee;
+  const units       = riskDollar / lossPerUnit;
+  const orderSize   = units * entry;
+  const margin      = orderSize / leverage;
+  const target1     = side === 'long' ? entry + points * s.rr : entry - points * s.rr;
   const tpPrice     = target1 > 0 ? target1 : null;   // a short can't target zero or below
   const liqPrice    = side === 'long'
     ? entry * (1 - 1 / leverage + PERP_MAINTENANCE)
     : entry * (1 + 1 / leverage - PERP_MAINTENANCE);
+  const maxUnits    = dailyLimit / (s.tradesPerDay * lossPerUnit);
 
   return {
     ...empty,
-    size, notional, margin,
-    stopPct: distance / entry * 100,
+    stopPct: points / entry * 100,
     tpPrice,
-    profit: tpPrice === null ? 0 : size * (distance * s.rr - (entry + tpPrice) * fee),
-    fees: size * (entry + stop) * fee,
+    units, orderSize, margin,
+    profit: tpPrice === null ? 0 : units * (points * s.rr - (entry + tpPrice) * fee),
+    fees: units * (entry + stop) * fee,
     liqPrice,
     stopBeyondLiq: side === 'long' ? stop <= liqPrice : stop >= liqPrice,
     marginExceedsBalance: margin > s.balance,
-    maxSize: dailyLimit / (s.tradesPerDay * lossPerUnit),
+    maxUnits,
+    maxOrderSize: maxUnits * entry,
   };
 }

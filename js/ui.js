@@ -59,8 +59,28 @@ function plural(n, word) {
 const MODE_NOTES = {
   cfd:     'XAU/USD · 10 pips = $1 per 0.01 lot · Lot = risk $ ÷ (SL pips × $10)',
   futures: 'Contracts = risk $ ÷ (stop ticks × tick value), rounded down to whole contracts',
-  perps:   'USDT/USDC-margined · Size = risk $ ÷ (entry to stop distance + fees) · Leverage changes the margin, not the risk',
+  perps:   'USD-margined perps · 1 unit = $1 per point · Order size = risk $ × entry ÷ stop points, with fees counted in the risk · Leverage changes the margin, not the risk',
 };
+
+const PERP_MARKETS = { GC: 'Gold', NQ: 'Nasdaq-100', ES: 'S&P 500' };
+
+// The entry price, stop (points) and leverage of the perps market in use.
+function currentPerp() {
+  return state.perpMarkets[state.perpMarket];
+}
+
+function syncPerpControls() {
+  document.querySelectorAll('#perp-market [data-market]').forEach(btn => setPressed(btn, btn.dataset.market === state.perpMarket));
+  document.querySelectorAll('#perp-side [data-side]').forEach(btn => setPressed(btn, btn.dataset.side === state.perpSide));
+  el('perp-market-hint').textContent = `${PERP_MARKETS[state.perpMarket]} · 1 unit = $1 per point`;
+}
+
+function fillPerpInputs() {
+  const market = currentPerp();
+  el('perp-entry').value = market.entry;
+  el('perp-sl').value    = market.stopPts;
+  el('perp-lev').value   = market.leverage;
+}
 
 // Shows the fields and result rows of the chosen market and hides the rest.
 function syncMode() {
@@ -69,6 +89,7 @@ function syncMode() {
   document.querySelectorAll('[data-calc-mode]').forEach(node => { node.hidden = node.dataset.calcMode !== state.mode; });
   document.querySelectorAll('[data-fut-custom]').forEach(node => { node.hidden = state.futContract !== 'custom'; });
   el('calc-note').textContent = MODE_NOTES[state.mode];
+  syncPerpControls();
 }
 
 function fillContracts() {
@@ -131,6 +152,22 @@ export function setTrades(n) {
 export function setRR(n) {
   state.rr = n;
   syncRR();
+  saveState();
+  render();
+}
+
+// Switching markets keeps what was typed for the old one (render() has already
+// saved it) and brings back the new market's own price, stop and leverage.
+export function setPerpMarket(market) {
+  if (!PERP_MARKETS[market]) return;
+  state.perpMarket = market;
+  fillPerpInputs();
+  saveState();
+  render();
+}
+
+export function setPerpSide(side) {
+  state.perpSide = side === 'short' ? 'short' : 'long';
   saveState();
   render();
 }
@@ -201,32 +238,35 @@ function renderFutures() {
 }
 
 function renderPerps() {
-  const r = calculatePerps(state);
-  el('perp-stop-hint').textContent = r.valid
-    ? `${r.side === 'long' ? 'Long' : 'Short'} · ${r.stopPct.toFixed(2)}% from entry`
+  const market = currentPerp();
+  const r = calculatePerps({ ...state, perpEntry: market.entry, perpStopPts: market.stopPts, perpLeverage: market.leverage });
+  el('perp-sl-hint').textContent = r.valid
+    ? `Stop at ${price(r.stopPrice)}, ${r.stopPct.toFixed(2)}% from entry`
     : '';
 
   let note, problem = true;
-  if (!r.valid)                    note = 'Enter an entry price and a different stop price';
+  if (!r.valid)                    note = r.entry > 0 && r.points > 0 ? 'The stop is larger than the price' : 'Enter the entry price and a stop in points';
   else if (r.stopBeyondLiq)        note = 'Stop is beyond the estimated liquidation price: lower the leverage';
   else if (r.marginExceedsBalance) note = 'Margin needed exceeds the balance: raise the leverage';
-  else if (r.size > r.maxSize)     note = `exceeds max ${qty(r.maxSize)}`;
-  else { note = `max ${qty(r.maxSize)}`; problem = false; }
-  renderHero('Position size', r.valid ? qty(r.size) : '0', note, problem);
+  else if (r.units > r.maxUnits)   note = `exceeds max ${usd(r.maxOrderSize, 0)}`;
+  else { note = `max ${usd(r.maxOrderSize, 0)}`; problem = false; }
+  renderHero('Order size', usd(r.orderSize), note, problem);
 
   renderRows({
     risk: usd(r.valid ? r.riskDollar : 0),
     riskSub: `${state.riskPct.toFixed(2)}% of balance` + (r.fees > 0 ? `, incl. ${usd(r.fees)} fees` : ''),
     tp: r.tpPrice === null ? '—' : price(r.tpPrice),
-    tpSub: `at 1:${state.rr} R:R` + (r.valid ? `, ${r.side}` : ''),
+    tpSub: `${trim(r.tpPoints)} points at 1:${state.rr} R:R`,
     profit: usd(r.profit),
     profitSub: state.perpFeePct > 0 ? 'after fees' : `${state.rr}× risk`,
   });
-  el('r-notional').textContent     = usd(r.notional);
-  el('r-notional-sub').textContent = `${trim(r.leverage, 2)}× leverage`;
-  el('r-margin').textContent       = usd(r.margin);
-  el('r-margin-sub').textContent   = `${(r.margin / state.balance * 100).toFixed(1)}% of balance`;
-  el('r-liq').textContent          = r.liqPrice === null ? '—' : price(Math.max(0, r.liqPrice));
+  el('r-units').textContent      = `${qty(r.units)} units`;
+  el('r-units-sub').textContent  = `${PERP_MARKETS[state.perpMarket]} · 1 unit = $1 per point`;
+  el('r-stop').textContent       = r.stopPrice === null ? '—' : price(r.stopPrice);
+  el('r-stop-sub').textContent   = r.valid ? `${trim(r.points)} points ${r.side === 'long' ? 'below' : 'above'} entry, ${r.side}` : '';
+  el('r-margin').textContent     = usd(r.margin);
+  el('r-margin-sub').textContent = `${(r.margin / state.balance * 100).toFixed(1)}% of balance at ${trim(r.leverage, 2)}×`;
+  el('r-liq').textContent        = r.liqPrice === null ? '—' : price(Math.max(0, r.liqPrice));
   return r;
 }
 
@@ -247,9 +287,10 @@ export function render() {
   state.futStopTicks = Math.max(0, number('fut-stop'));
   state.futTickSize  = Math.max(0, number('fut-tick-size'));
   state.futTickValue = Math.max(0, number('fut-tick-value'));
-  state.perpEntry    = Math.max(0, number('perp-entry'));
-  state.perpStop     = Math.max(0, number('perp-stop'));
-  state.perpLeverage = Math.min(125, Math.max(1, number('perp-lev') || 1));
+  const perp = currentPerp();
+  perp.entry         = Math.max(0, number('perp-entry'));
+  perp.stopPts       = Math.max(0, number('perp-sl'));
+  perp.leverage      = Math.min(125, Math.max(1, number('perp-lev') || 1));
   state.perpFeePct   = Math.min(1, Math.max(0, number('perp-fee')));
 
   // Update slider fill tracks
@@ -299,9 +340,7 @@ export function restoreControls() {
   el('fut-stop').value       = state.futStopTicks;
   el('fut-tick-size').value  = state.futTickSize;
   el('fut-tick-value').value = state.futTickValue;
-  el('perp-entry').value     = state.perpEntry;
-  el('perp-stop').value      = state.perpStop;
-  el('perp-lev').value       = state.perpLeverage;
+  fillPerpInputs();
   el('perp-fee').value       = state.perpFeePct;
   if (!['cfd', 'futures', 'perps'].includes(state.mode)) state.mode = 'cfd';
   syncMode();
