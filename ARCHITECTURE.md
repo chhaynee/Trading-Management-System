@@ -68,7 +68,8 @@ The project deliberately avoids: TypeScript, React, Vite/Webpack, chart librarie
 ```
 index.html                  # Frontend shell; pages mount into <section data-page="...">; calculator markup is inline
 favicon.svg
-pages/                      # Static doctrine documents opened from the dashboard footer (blueprint, risk study)
+pages/                      # Static doctrine documents opened from the dashboard's Reference list (blueprint, risk study).
+                            # They link tokens, base, components and doctrine.css and follow the theme through theme.js
 
 server/
   package.json              # express, better-sqlite3, multer, cors; scripts: start, dev, test, test:wsl
@@ -98,6 +99,7 @@ css/                        # One stylesheet per area; all linked from index.htm
                             # image upload, checklist editor, the form sheet
   …                         # One per page: dashboard, daily-cap-band, pnl-chart, accounts, strategies,
                             # journal, performance, calendar, sniper, calculator, data-manager
+  doctrine.css              # Reading layout for the static documents in pages/ (not linked from index.html)
 
 js/
   main.js                   # Boot, route registration, sidebar + tab bar wiring, global re-render subscriber
@@ -576,7 +578,7 @@ Keep this list current: remove an item when it's fixed, and add one when you fin
 4. **Three metric engines plus inline calculations** with different definitions (see [Metric definitions](#metric-definitions)).
 5. **Browser-mode store-name checks use `'plans'`** in `db.js` (screenshot resolving) and `db-idb.js` (`del` backlink cleanup), but callers pass `'trade_plans'`, so those branches never run.
 6. **Backtest accounts have no fields of their own.** The form used to show Period start/end, Platform, Risk per trade % and Hypothesis without ever saving them; those inputs were removed. Persisting them would need the full add-a-field checklist.
-7. **The static doctrine pages keep their old look.** `pages/blueprint.html` and `pages/risk_approach_comparison.html` are standalone documents with their own inline styles; they don't use the design tokens or follow the theme.
+7. **One static page depends on a CDN chart library.** `pages/risk_approach_comparison.html` loads Chart.js from cdnjs for its simulated equity curve, the only chart library in the project (the app draws its own SVG charts). Offline, that page shows no chart. Its colours are read from the design tokens at run time.
 8. **Day boundaries differ:** the risk day is GMT+7, but the calendar, filters and performance pages use the browser's local day (see [Time and timezones](#time-and-timezones)).
 9. **`store.js` mutates cached records in place** in `deleteAccount`, `deleteStrategy` and `deletePlan`, contrary to the read-only-snapshot rule for page modules.
 10. **Strategy colour presets are hex literals** (`STRATEGY_COLORS` in `utils.js`), the one exception to "no colours outside `tokens.css`": the strings are stored on strategy records. They don't adapt to the theme, and some are faint on a light surface (the name always sits next to the dot).

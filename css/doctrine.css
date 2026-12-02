@@ -1,0 +1,688 @@
+/* Doctrine documents: the standalone reading pages in pages/ (the trading
+   manual and the risk comparison), opened from the dashboard's Reference list.
+
+   Buttons, cards, banners, chips, tables and the segmented control come from
+   components.css. This file only adds what a reading page needs: the frame,
+   the glass top bar, the reading column and its type rhythm, the contents
+   list, quotes, numbered rules, label/value rows and figure containers.
+   Every value comes from css/tokens.css. */
+
+@layer pages {
+
+  /* In-page links land below the sticky bar. */
+  :root {
+    scroll-behavior: smooth;
+    scroll-padding-top: calc(var(--toolbar-h) + var(--safe-top) + var(--sp-5));
+  }
+
+  .doc {
+    --doc-col: 540px;                      /* reading column: about 70 characters of prose */
+    --doc-wide: 960px;                     /* tables, figures and side-by-side cards */
+    --doc-toc: 216px;
+    --doc-fs: var(--fs-title-3);           /* reading size */
+    --doc-fs-small: var(--fs-headline);    /* prose inside cards */
+    --doc-lh: 1.6;
+  }
+
+  /* ── Top bar ─────────────────────────────────────────────────────────── */
+
+  .doc-bar {
+    position: sticky;
+    top: 0;
+    z-index: var(--z-toolbar);
+    display: grid;
+    grid-template-columns: 1fr minmax(0, auto) 1fr;
+    align-items: center;
+    gap: var(--sp-3);
+    min-height: calc(var(--toolbar-h) + var(--safe-top));
+    padding: var(--safe-top) max(var(--gutter), var(--safe-right)) 0 max(var(--gutter), var(--safe-left));
+    border-bottom: 0.5px solid var(--separator);
+    background: var(--glass-thin);
+    -webkit-backdrop-filter: var(--glass-filter);
+    backdrop-filter: var(--glass-filter);
+  }
+
+  /* Without backdrop-filter the glass would show the text unblurred. */
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .doc-bar {
+      background: var(--glass-solid);
+    }
+  }
+
+  .doc-bar-back {
+    justify-self: start;
+  }
+
+  .doc-bar-title {
+    min-width: 0;
+    overflow: hidden;
+    font-size: var(--fs-headline);
+    font-weight: var(--fw-semibold);
+    text-align: center;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* ── Frame ───────────────────────────────────────────────────────────── */
+
+  .doc-frame {
+    width: 100%;
+    max-width: calc(var(--doc-wide) + 2 * var(--gutter));
+    margin-inline: auto;
+    padding: var(--sp-10) max(var(--gutter), var(--safe-right)) 0 max(var(--gutter), var(--safe-left));
+  }
+
+  /* A contents column beside the reading column. */
+  .doc-frame-toc {
+    display: grid;
+    grid-template-columns: var(--doc-toc) minmax(0, var(--doc-col));
+    align-items: start;
+    justify-content: center;
+    column-gap: var(--sp-12);
+  }
+
+  .doc-main {
+    min-width: 0;
+  }
+
+  .doc-footer {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: var(--sp-2) var(--sp-6);
+    margin-top: var(--sp-12);
+    padding: var(--sp-6) 0 calc(var(--sp-8) + var(--safe-bottom));
+    border-top: 0.5px solid var(--separator);
+    color: var(--text-3);
+    font-size: var(--fs-footnote);
+  }
+
+  /* ── Contents ────────────────────────────────────────────────────────── */
+
+  /* A <details> element: always open beside the text on wide screens (the
+     summary is a plain heading there), collapsible above it on narrow ones. */
+  .doc-toc {
+    position: sticky;
+    top: calc(var(--toolbar-h) + var(--safe-top) + var(--sp-6));
+    max-height: calc(100dvh - var(--toolbar-h) - var(--safe-top) - var(--sp-10));
+    overflow-y: auto;
+    font-size: var(--fs-subhead);
+  }
+
+  .doc-toc-summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-3);
+    font-size: var(--fs-headline);
+    font-weight: var(--fw-semibold);
+    list-style: none;
+    pointer-events: none;
+  }
+
+  .doc-toc-summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .doc-toc-chevron {
+    display: none;
+    color: var(--text-3);
+    transition: transform var(--dur-2) var(--ease);
+  }
+
+  .doc-toc-part {
+    margin-top: var(--sp-5);
+    margin-bottom: var(--sp-1);
+    color: var(--text-2);
+    font-size: var(--fs-footnote);
+    font-weight: var(--fw-semibold);
+  }
+
+  .doc-toc-link {
+    display: grid;
+    grid-template-columns: 2ch minmax(0, 1fr);
+    align-items: baseline;
+    gap: var(--sp-2);
+    min-height: var(--control-h);
+    margin-inline: calc(-1 * var(--sp-2));
+    padding: 6px var(--sp-2);
+    border-radius: var(--radius-sm);
+    color: var(--text);
+    line-height: 1.35;
+    transition: background-color var(--dur-1) var(--ease);
+  }
+
+  .doc-toc-link:active {
+    background: var(--fill-3);
+  }
+
+  @media (hover: hover) {
+    .doc-toc-link:hover { background: var(--fill-4); }
+  }
+
+  .doc-toc-num {
+    color: var(--text-3);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ── Title block ─────────────────────────────────────────────────────── */
+
+  .doc-hero {
+    padding-bottom: var(--sp-8);
+    border-bottom: 0.5px solid var(--separator);
+  }
+
+  /* The quiet line above a title: document type, chapter, rule or step. */
+  .doc-kicker {
+    color: var(--text-2);
+    font-size: var(--fs-subhead);
+    font-weight: var(--fw-semibold);
+    line-height: 1.3;
+  }
+
+  .doc-title {
+    max-width: 22em;
+    margin-top: var(--sp-2);
+    font-size: calc(var(--fs-large-title) * 1.2);
+    line-height: 1.1;
+  }
+
+  .doc-lede {
+    max-width: var(--doc-col);
+    margin-top: var(--sp-3);
+    color: var(--text-2);
+    font-size: var(--fs-title-2);
+    line-height: 1.4;
+  }
+
+  .doc-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-4) var(--sp-10);
+    margin-top: var(--sp-6);
+  }
+
+  .doc-meta-label {
+    color: var(--text-2);
+    font-size: var(--fs-footnote);
+  }
+
+  .doc-meta-value {
+    font-size: var(--fs-headline);
+    font-weight: var(--fw-medium);
+  }
+
+  /* ── Parts, chapters and sections ────────────────────────────────────── */
+
+  .doc-part {
+    margin-top: var(--sp-10);
+  }
+
+  .doc-chapter + .doc-part {
+    margin-top: var(--sp-12);
+    padding-top: var(--sp-10);
+    border-top: 0.5px solid var(--separator);
+  }
+
+  .doc-part-title {
+    margin-top: var(--sp-1);
+    font-size: var(--fs-large-title);
+    font-weight: var(--fw-bold);
+    line-height: var(--lh-tight);
+    letter-spacing: var(--tracking-tight);
+  }
+
+  .doc-chapter {
+    margin-top: var(--sp-12);
+  }
+
+  .doc-part + .doc-chapter {
+    margin-top: var(--sp-8);
+  }
+
+  .doc-chapter-head {
+    margin-bottom: var(--sp-6);
+  }
+
+  .doc-chapter-title {
+    margin-top: var(--sp-1);
+    font-size: var(--fs-title-1);
+    font-weight: var(--fw-bold);
+  }
+
+  .doc-section {
+    margin-top: var(--sp-12);
+  }
+
+  .doc-section-head {
+    margin-bottom: var(--sp-5);
+  }
+
+  .doc-section-title {
+    font-size: var(--fs-title-1);
+    font-weight: var(--fw-bold);
+  }
+
+  .doc-section-sub {
+    margin-top: 2px;
+    color: var(--text-2);
+    font-size: var(--doc-fs-small);
+  }
+
+  /* ── Running prose ───────────────────────────────────────────────────── */
+
+  .doc-prose > * + * {
+    margin-top: var(--sp-4);
+  }
+
+  .doc-prose > :where(p, ul, ol) {
+    font-size: var(--doc-fs);
+    line-height: var(--doc-lh);
+  }
+
+  .doc-prose > :where(ul, ol) {
+    padding-left: 1.5em;
+  }
+
+  .doc-prose > ul {
+    list-style: disc;
+  }
+
+  .doc-prose > ol {
+    list-style: decimal;
+  }
+
+  .doc-prose > :where(ul, ol) > li + li {
+    margin-top: var(--sp-2);
+  }
+
+  .doc-prose > :where(ul, ol) > li::marker {
+    color: var(--text-3);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .doc-prose strong {
+    font-weight: var(--fw-semibold);
+  }
+
+  .doc-prose > :where(h3, h4) + * {
+    margin-top: var(--sp-2);
+  }
+
+  .doc-prose > h3 {
+    margin-top: var(--sp-10);
+    font-size: var(--fs-title-2);
+  }
+
+  .doc-prose > h4 {
+    margin-top: var(--sp-6);
+    font-size: var(--doc-fs);
+  }
+
+  .doc-prose > h3 + h4 {
+    margin-top: var(--sp-4);
+  }
+
+  /* Prose inside a card reads one step smaller. */
+  .doc-prose-small {
+    --doc-fs: var(--doc-fs-small);
+    --doc-lh: 1.5;
+  }
+
+  .doc-prose-small > * + * {
+    margin-top: var(--sp-2);
+  }
+
+  /* Cards, callouts, quotes and rule lists set inside the prose. */
+  .doc-prose > .doc-block,
+  .doc-prose > .doc-block + * {
+    margin-top: var(--sp-6);
+  }
+
+  .doc-prose > :where(h3, h4) + .doc-block {
+    margin-top: var(--sp-4);
+  }
+
+  .doc-prose > .doc-block + h3 {
+    margin-top: var(--sp-10);
+  }
+
+  .doc [lang="km"] {
+    line-height: 1.6;
+  }
+
+  /* ── Callouts and quotes ─────────────────────────────────────────────── */
+
+  .doc-callout {
+    padding: var(--sp-4);
+    font-size: var(--doc-fs-small);
+    line-height: 1.5;
+  }
+
+  .doc-quote {
+    padding: var(--sp-1) 0 var(--sp-1) var(--sp-5);
+    border-inline-start: 3px solid var(--fill-1);
+  }
+
+  .doc-quote-text {
+    font-size: var(--fs-title-2);
+    font-weight: var(--fw-semibold);
+    line-height: 1.3;
+    letter-spacing: var(--tracking-tight);
+    text-wrap: balance;
+  }
+
+  .doc-quote-source {
+    margin-top: var(--sp-2);
+    color: var(--text-2);
+    font-size: var(--fs-subhead);
+  }
+
+  /* ── Text inside cards ───────────────────────────────────────────────── */
+
+  .doc-card-title {
+    margin-top: 2px;
+    font-size: var(--fs-title-3);
+    font-weight: var(--fw-semibold);
+    line-height: var(--lh-tight);
+    letter-spacing: var(--tracking-tight);
+  }
+
+  .doc-card-text {
+    margin-top: var(--sp-2);
+    font-size: var(--doc-fs-small);
+    line-height: 1.5;
+  }
+
+  /* ── Numbered rules: one card, a hairline between rules ──────────────── */
+
+  .doc-rule {
+    padding: var(--card-pad);
+  }
+
+  .doc-rule + .doc-rule {
+    border-top: 0.5px solid var(--separator);
+  }
+
+  .doc-rule-body {
+    margin-top: var(--sp-2);
+  }
+
+  /* ── Label and value rows ────────────────────────────────────────────── */
+
+  .doc-pairs {
+    margin-top: var(--sp-4);
+  }
+
+  .doc-pairs > div {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--sp-4);
+    padding: var(--sp-2) 0;
+    border-top: 0.5px solid var(--separator);
+  }
+
+  .doc-pairs > div:last-child {
+    padding-bottom: 0;
+  }
+
+  .doc-pairs dt {
+    color: var(--text-2);
+  }
+
+  .doc-pairs dd {
+    font-weight: var(--fw-medium);
+    text-align: right;
+  }
+
+  /* ── Layout helpers ──────────────────────────────────────────────────── */
+
+  .doc-stack {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--gap);
+  }
+
+  .doc-duo,
+  .doc-trio {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--gap);
+  }
+
+  .doc-trio {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  /* ── Controls ────────────────────────────────────────────────────────── */
+
+  .doc-fields {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--sp-4);
+    margin-top: var(--sp-4);
+  }
+
+  .doc-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .doc-field-wide {
+    margin-top: var(--sp-4);
+  }
+
+  .doc-field-label {
+    color: var(--text-2);
+    font-size: var(--fs-subhead);
+    font-weight: var(--fw-medium);
+    line-height: 1.3;
+  }
+
+  /* forms.css is not loaded on these pages: this mirrors its native select. */
+  .doc-select {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    height: var(--control-h);
+    padding: 0 30px 0 10px;
+    border: 1px solid var(--control-border);
+    border-radius: var(--radius-sm);
+    background: var(--field) var(--select-chevron) no-repeat right 10px center / 10px 14px;
+    color: var(--text);
+    font-size: var(--fs-body);
+    line-height: 1.3;
+    text-overflow: ellipsis;
+    appearance: none;
+    cursor: pointer;
+    transition: border-color var(--dur-1) var(--ease);
+  }
+
+  .doc-select:focus-visible {
+    border-color: var(--focus);
+    outline: 3px solid color-mix(in srgb, var(--focus) 32%, transparent);
+    outline-offset: 0;
+  }
+
+  /* ── Figures ─────────────────────────────────────────────────────────── */
+
+  .doc-model-head,
+  .doc-legend-item {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+  }
+
+  .doc-figure-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-2) var(--sp-4);
+    margin-bottom: var(--sp-4);
+  }
+
+  .doc-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-2) var(--sp-4);
+    color: var(--text-2);
+    font-size: var(--fs-footnote);
+  }
+
+  /* A sample of the series line: colour and dash match the chart. */
+  .doc-key {
+    flex-shrink: 0;
+    width: 24px;
+    border-top: 2px solid var(--cat-1);
+  }
+
+  .doc-key-b {
+    border-top: 2px dashed var(--cat-4);
+  }
+
+  /* Chart.js sizes the canvas to this box. */
+  .doc-chart {
+    position: relative;
+    min-width: 0;
+    height: 320px;
+  }
+
+  .doc-compare thead th {
+    white-space: normal;
+  }
+
+  .doc-row-selected {
+    background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+  }
+
+  .doc-row-tag {
+    margin-inline-start: var(--sp-2);
+  }
+
+  .doc-verdict {
+    padding: var(--sp-8);
+  }
+
+  .doc-verdict-title {
+    max-width: 24em;
+    margin-top: var(--sp-1);
+    font-size: var(--fs-title-1);
+    font-weight: var(--fw-bold);
+  }
+
+  .doc-verdict-text {
+    max-width: var(--doc-col);
+    margin-top: var(--sp-3);
+    font-size: var(--doc-fs);
+    line-height: var(--doc-lh);
+  }
+
+  /* ── Compact: the contents list moves above the text ─────────────────── */
+
+  @media (max-width: 860px) {
+    .doc-frame {
+      padding-top: var(--sp-6);
+    }
+
+    .doc-frame-toc {
+      display: block;
+    }
+
+    .doc-main,
+    .doc-toc {
+      max-width: var(--doc-col);
+      margin-inline: auto;
+    }
+
+    .doc-toc {
+      position: static;
+      max-height: none;
+      margin-bottom: var(--sp-6);
+      padding: 0 var(--card-pad);
+      border: 0.5px solid var(--border);
+      border-radius: var(--radius-lg);
+      background: var(--surface);
+      overflow: visible;
+    }
+
+    .doc-toc-summary {
+      min-height: var(--row-h);
+      cursor: pointer;
+      pointer-events: auto;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .doc-toc-chevron {
+      display: block;
+    }
+
+    .doc-toc[open] .doc-toc-chevron {
+      transform: rotate(180deg);
+    }
+
+    .doc-toc-nav {
+      padding-bottom: var(--sp-3);
+      border-top: 0.5px solid var(--separator);
+    }
+
+    .doc-toc-link {
+      min-height: var(--hit);
+    }
+
+    .doc-trio {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  /* ── Phone ───────────────────────────────────────────────────────────── */
+
+  @media (max-width: 640px) {
+    .doc-meta {
+      gap: var(--sp-3) var(--sp-6);
+    }
+
+    .doc-duo,
+    .doc-fields {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    /* Seven sizes do not fit one row: the control becomes a 4-column grid. */
+    .doc-accounts {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      border-radius: var(--radius-md);
+    }
+
+    .doc-account {
+      border-radius: calc(var(--radius-md) - 2px);
+    }
+
+    .doc-chart {
+      height: 240px;
+    }
+
+    .doc-compare td {
+      text-align: left;
+    }
+
+    .doc-verdict {
+      padding: var(--card-pad);
+    }
+  }
+
+  @media print {
+    .doc-bar,
+    .doc-toc {
+      display: none;
+    }
+
+    .doc-frame-toc {
+      display: block;
+    }
+  }
+}

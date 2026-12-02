@@ -95,4 +95,4 @@ Conventional Commits (`feat(journal): …`, `fix(server): …`, `docs: …`); br
 
 ---
 
-Last verified against the code: 2026-12-01, with the futures and perps calculator modes; tests run that day, 128/128 passing via `make test`.
+Last verified against the code: 2026-12-02, with the restyled doctrine pages (`pages/*.html`, `css/doctrine.css`); tests run that day, 128/128 passing via `make test`.
